@@ -1,2 +1,2 @@
 # gemuese-db
-Web-Anwendung für Tajana für das Speichern und Verwalten von ihren angebauten Früchten und Gemüse
+Desktop Anwendung, welche es ermöglicht Gemüse und andere Arten anzulegen und verwalten

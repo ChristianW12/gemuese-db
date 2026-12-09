@@ -1,0 +1,89 @@
+<h2 class="text-base font-semibold text-stone-900">Sorten, Gattungen und Farben</h2>
+
+<div class="mt-4 grid gap-5 md:grid-cols-3">
+  @for (col of columns; track col.kind) {
+    <section class="flex flex-col rounded-lg border border-stone-200 bg-white">
+      <h3 class="border-b border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700">
+        {{ col.title }}
+        <span class="ml-1 font-normal text-stone-400">{{ col.items().length }}</span>
+      </h3>
+
+      <ul class="max-h-80 flex-1 divide-y divide-stone-100 overflow-y-auto text-sm">
+        @for (item of col.items(); track item.id) {
+          <li class="group flex items-center gap-2 px-4 py-1.5">
+            @if (isEditing(col.kind, item)) {
+              <form (submit)="saveEdit($event)" class="flex flex-1 items-center gap-2">
+                <input
+                  type="text"
+                  maxlength="100"
+                  [attr.aria-label]="col.label + ' umbenennen'"
+                  [value]="editing()?.name"
+                  (input)="updateEditName($any($event.target).value)"
+                  (keydown.escape)="editing.set(null)"
+                  class="flex-1 rounded border border-stone-300 px-2 py-1 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                />
+                <button type="submit" class="text-xs font-medium text-green-800 hover:underline">
+                  Speichern
+                </button>
+                <button
+                  type="button"
+                  (click)="editing.set(null)"
+                  class="text-xs text-stone-500 hover:underline"
+                >
+                  Abbrechen
+                </button>
+              </form>
+            } @else {
+              <span class="flex-1 truncate text-stone-800">{{ item.name }}</span>
+              <!-- Actions appear on hover or keyboard focus to keep the list calm -->
+              <span
+                class="flex gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+              >
+                <button
+                  type="button"
+                  (click)="startEdit(col.kind, item)"
+                  class="rounded px-1.5 py-0.5 text-xs text-stone-600 hover:bg-stone-100"
+                >
+                  Umbenennen
+                </button>
+                <button
+                  type="button"
+                  (click)="remove(col.kind, item)"
+                  class="rounded px-1.5 py-0.5 text-xs text-stone-600 hover:bg-red-50 hover:text-red-700"
+                >
+                  Löschen
+                </button>
+              </span>
+            }
+          </li>
+        } @empty {
+          <li class="px-4 py-3 text-stone-400">Noch keine Werte</li>
+        }
+      </ul>
+
+      @if (errors()[col.kind]) {
+        <p class="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-800">
+          {{ errors()[col.kind] }}
+        </p>
+      }
+
+      <form (submit)="add($event, col.kind)" class="flex gap-2 border-t border-stone-200 p-3">
+        <input
+          type="text"
+          maxlength="100"
+          [attr.aria-label]="col.label + ' hinzufügen'"
+          [placeholder]="col.label + ' hinzufügen'"
+          [value]="newNames()[col.kind] ?? ''"
+          (input)="setNewName(col.kind, $any($event.target).value)"
+          class="min-w-0 flex-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+        />
+        <button
+          type="submit"
+          class="rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+        >
+          Hinzufügen
+        </button>
+      </form>
+    </section>
+  }
+</div>

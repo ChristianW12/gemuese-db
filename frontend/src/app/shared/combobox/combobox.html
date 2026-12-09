@@ -1,0 +1,68 @@
+<label [for]="id" class="mb-1 block text-sm font-medium text-stone-700">{{ label() }}</label>
+
+<div class="relative">
+  <input
+    [id]="id"
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="id + '-list'"
+    [attr.aria-activedescendant]="open() && optionCount() ? optionId(activeIndex()) : null"
+    [value]="query()"
+    [placeholder]="placeholder()"
+    (input)="onInput($any($event.target).value)"
+    (keydown)="onKeydown($event)"
+    (focus)="open.set(true)"
+    (blur)="onBlur()"
+    class="w-full rounded-md border border-stone-300 bg-white py-2 pl-3 pr-8 text-sm text-stone-900 placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+  />
+
+  @if (value()) {
+    <!-- mousedown + preventDefault keeps the focus, so blur does not interfere -->
+    <button
+      type="button"
+      aria-label="Auswahl entfernen"
+      (mousedown)="$event.preventDefault(); clear()"
+      class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-stone-400 hover:text-stone-700"
+    >
+      &times;
+    </button>
+  }
+
+  @if (open() && optionCount() > 0) {
+    <ul
+      [id]="id + '-list'"
+      role="listbox"
+      class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 text-sm shadow-sm"
+    >
+      @for (option of options(); track option.id; let i = $index) {
+        <li
+          [id]="optionId(i)"
+          role="option"
+          [attr.aria-selected]="value()?.id === option.id"
+          (mousedown)="$event.preventDefault(); choose(i)"
+          (mousemove)="activeIndex.set(i)"
+          class="cursor-pointer px-3 py-1.5"
+          [class.bg-stone-100]="activeIndex() === i"
+          [class.font-medium]="value()?.id === option.id"
+        >
+          {{ option.name }}
+        </li>
+      }
+      @if (canCreate()) {
+        <li
+          [id]="optionId(options().length)"
+          role="option"
+          aria-selected="false"
+          (mousedown)="$event.preventDefault(); choose(options().length)"
+          (mousemove)="activeIndex.set(options().length)"
+          class="cursor-pointer border-t border-stone-100 px-3 py-1.5 text-green-800"
+          [class.bg-green-50]="activeIndex() === options().length"
+        >
+          „{{ query().trim() }}“ neu anlegen
+        </li>
+      }
+    </ul>
+  }
+</div>

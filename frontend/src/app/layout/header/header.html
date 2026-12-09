@@ -1,0 +1,37 @@
+<header class="sticky top-0 z-10 border-b border-stone-200 bg-white">
+  <div class="flex h-14 items-center justify-between px-6">
+    <a routerLink="/eintraege" class="text-base font-semibold tracking-tight text-stone-900"
+      >Gemüse-DB</a
+    >
+
+    <nav class="flex items-center gap-1 text-sm">
+      <!-- routerLinkActive adds the green highlight to the current page -->
+      <a
+        routerLink="/eintraege"
+        routerLinkActive="bg-green-50 font-medium text-green-800"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        class="rounded-md px-3 py-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+      >
+        Alle Einträge
+      </a>
+      <a
+        routerLink="/verwalten"
+        routerLinkActive="bg-green-50 font-medium text-green-800"
+        ariaCurrentWhenActive="page"
+        class="rounded-md px-3 py-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+      >
+        Einträge verwalten
+      </a>
+
+      <span class="mx-2 h-5 w-px bg-stone-200"></span>
+
+      <a
+        routerLink="/eintraege/neu"
+        class="rounded-md bg-green-700 px-3 py-1.5 font-medium text-white hover:bg-green-800"
+      >
+        Neuer Eintrag
+      </a>
+    </nav>
+  </div>
+</header>

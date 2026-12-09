@@ -1,0 +1,63 @@
+<div class="flex flex-wrap items-center justify-between gap-4">
+  <h1 class="text-xl font-semibold text-stone-900">Alle Einträge</h1>
+  @if (all().length) {
+    <input
+      type="search"
+      aria-label="Einträge durchsuchen"
+      placeholder="Suchen"
+      [value]="query()"
+      (input)="query.set($any($event.target).value)"
+      class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+    />
+  }
+</div>
+
+@if (loading()) {
+  <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
+} @else if (error()) {
+  <p class="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">{{ error() }}</p>
+} @else if (!all().length) {
+  <div class="mt-10 rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
+    <p class="text-sm text-stone-600">Noch keine Einträge vorhanden.</p>
+    <a
+      routerLink="/eintraege/neu"
+      class="mt-4 inline-block rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800"
+    >
+      Ersten Eintrag anlegen
+    </a>
+  </div>
+} @else if (!filtered().length) {
+  <p class="mt-6 text-sm text-stone-500">Keine Treffer für „{{ query() }}“.</p>
+} @else {
+  <ul class="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    @for (e of filtered(); track e.id) {
+      <li>
+        <a
+          [routerLink]="['/eintraege', e.id]"
+          class="block overflow-hidden rounded-lg border border-stone-200 bg-white hover:border-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+        >
+          @if (e.coverUrl) {
+            <img
+              [src]="e.coverUrl"
+              alt=""
+              loading="lazy"
+              class="aspect-[4/3] w-full bg-stone-100 object-cover"
+            />
+          } @else {
+            <div
+              class="flex aspect-[4/3] w-full items-center justify-center bg-stone-100 text-xs text-stone-400"
+            >
+              Kein Bild
+            </div>
+          }
+          <div class="px-3 py-2.5">
+            <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
+            <p class="mt-0.5 truncate text-xs text-stone-500">
+              {{ joinNames(e.variety, e.genus, e.color) || ' ' }}
+            </p>
+          </div>
+        </a>
+      </li>
+    }
+  </ul>
+}

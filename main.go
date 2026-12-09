@@ -1,77 +1,115 @@
 package main
 
 import (
+	"context"
 	"embed"
-
 	"log"
-	"time"
+	"net/http"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"gemuese-db/internal/catalog"
+	"gemuese-db/internal/database"
+	"gemuese-db/internal/entry"
+	"gemuese-db/internal/image"
+	"gemuese-db/internal/paths"
 )
 
-// Wails uses Go's `embed` package to embed the frontend files into the binary.
-// Any files in the frontend/dist folder will be embedded into the binary and
-// made available to the frontend.
-// See https://pkg.go.dev/embed for more information.
-
+// The built Angular app (frontend/dist) is embedded into the binary.
+//
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// filesDroppedEvent carries the paths of files dropped onto the window to the frontend.
+const filesDroppedEvent = "files-dropped"
+
 func init() {
-	// Register a custom event whose associated data type is string.
-	// This is not required, but the binding generator will pick up registered events
-	// and provide a strongly typed JS/TS API for them.
-	application.RegisterEvent[string]("time")
+	// Registering the event lets the binding generator create a typed
+	// TypeScript API for it.
+	application.RegisterEvent[[]string](filesDroppedEvent)
 }
 
-// main function serves as the application's entry point. It initializes the application, creates a window,
-// and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
-// logs any error that might occur.
+// main only wires the packages together; all logic lives in internal/.
 func main() {
+	ctx := context.Background()
 
-	// Create a new Wails application by providing the necessary options.
-	// Variables 'Name' and 'Description' are for application metadata.
-	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
-	// 'Services' is a list of Go service instances accessible from the frontend.
-	app := application.New(application.Options{
-		Name:        "gemuese-db",
-		Description: "A demo of using raw HTML & CSS",
-		Services: []application.Service{
-			application.NewService(&GreetService{}),
-		},
-		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
-		},
-	})
-
-	// Create a new window with the necessary options.
-	// 'Title' is the title of the window.
-	// 'BackgroundColour' is the background colour of the window.
-	// 'URL' is the URL that will be loaded into the webview.
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Window 1",
-		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
-		Width:            1000,
-		Height:           618,
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
-	})
-
-	// Create a goroutine that emits an event containing the current time every second.
-	// The frontend can listen to this event and update the UI accordingly.
-	go func() {
-		for {
-			now := time.Now().Format(time.RFC1123)
-			app.Event.Emit("time", now)
-			time.Sleep(time.Second)
-		}
-	}()
-
-	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
-
-	// If an error occurred while running the application, log it and exit.
+	// 1. Find out where data is stored and create the folders.
+	p, err := paths.Resolve()
 	if err != nil {
 		log.Fatal(err)
+	}
+
+	// 2. Open the database and apply pending migrations.
+	db, err := database.Open(p.Database)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	// 3. Create repositories and services.
+	imageStorage := image.NewStorage(p.Images)
+	imageRepo := image.NewRepository(db)
+	catalogService := catalog.NewService(catalog.NewRepository(db))
+	imageService := image.NewService(imageRepo, imageStorage)
+	entryService := entry.NewService(db, entry.NewRepository(db), imageRepo, imageStorage)
+
+	// Remove images left over from a cancelled form or a crash. A failure here
+	// is not critical, so the app starts anyway.
+	if err := image.CleanupUnassigned(ctx, imageRepo, imageStorage); err != nil {
+		log.Printf("image cleanup: %v", err)
+	}
+
+	// 4. Create the app and register the services. Wails generates TypeScript
+	// bindings for their exported methods in frontend/bindings.
+	app := application.New(application.Options{
+		Name:        "gemuese-db",
+		Description: "Verwaltung von selbst angebautem Obst und Gemüse",
+		Services: []application.Service{
+			application.NewService(catalogService),
+			application.NewService(entryService),
+			application.NewService(imageService),
+		},
+		Assets: application.AssetOptions{
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: imageMiddleware(image.NewHandler(imageStorage)),
+		},
+	})
+
+	// 5. Open the main window.
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  "Gemüse-DB",
+		Width:  1200,
+		Height: 800,
+		// Matches the page background (Tailwind stone-50), so nothing flashes dark at startup.
+		BackgroundColour: application.NewRGB(250, 250, 249),
+		URL:              "/",
+		// Allows dropping files onto elements marked with data-file-drop-target.
+		EnableFileDrop: true,
+	})
+
+	// Forward dropped file paths to the frontend, which then calls ImageService.Import.
+	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		app.Event.Emit(filesDroppedEvent, event.Context().DroppedFiles())
+	})
+
+	// Run blocks until the app is closed.
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// imageMiddleware sends requests for /images/... to the image handler and
+// everything else to the default asset server (the Angular app).
+func imageMiddleware(images http.Handler) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, image.URLPrefix) {
+				images.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }

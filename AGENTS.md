@@ -6,12 +6,13 @@
 
 ### Funktionsumfang
 
-Einträge sollen unter anderem folgende Angaben enthalten:
+Ein Eintrag hat einen Namen, optional Sorte, Gattung und Farbe, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Sorten, Gattungen und Farben sind frei anlegbar.
 
-- Titel
-- Kategorie
-- Beschreibung
-- Bilder
+## Dokumentation
+
+- [docs/architektur.md](docs/architektur.md): Aufbau von Backend und Frontend, welcher Code wohin gehört
+- [docs/datenmodell.md](docs/datenmodell.md): Tabellen, Bildablage, Speicherort
+- [docs/updates.md](docs/updates.md): Planung des Auto-Updaters (noch nicht umgesetzt)
 
 ## Tech-Stack
 
@@ -42,6 +43,8 @@ gemuese-db/
 - Fachlogik gehört nach `internal/`, nicht in `main.go` und nicht ins Frontend.
 - Das Frontend greift ausschließlich über die generierten Wails-Bindings auf das Backend zu.
 - Das Angular-Routing ist hash-basiert und soll so bleiben.
+- Schemaänderungen nur über neue Migrationsdateien in `internal/database/migrations/`. Bestehende Migrationen nie ändern.
+- Nach Änderungen an Go-Services die Bindings neu erzeugen: `wails3 generate bindings -clean=true -ts -i` (passiert auch automatisch bei `wails3 dev`).
 
 ## Befehle
 
@@ -58,18 +61,21 @@ gemuese-db/
 - Code und Bezeichner auf Englisch, UI-Texte und Dokumentation auf Deutsch.
 - Go-Code mit `gofmt` formatieren, Frontend-Code mit Prettier.
 - Commit-Nachrichten nach Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), auf Englisch.
+- Code mit kurzen Kommentaren versehen, die erklären, was passiert. Keine Emojis in Code, Kommentaren oder UI.
+- Fehlermeldungen aus Go-Services sind deutsch, weil sie direkt in der Oberfläche angezeigt werden.
+- UI-Stil: neutrale `stone`-Töne, Grün (`green-700`) nur für Hauptaktionen und aktive Zustände, keine Verläufe.
 - Neue Abhängigkeiten nur nach Rücksprache hinzufügen.
 - Größere Entscheidungen in `docs/` festhalten.
 
 ## Aktueller Stand
 
-- Das Projekt basiert noch auf der Wails-Vorlage (`greetservice.go`, `time`-Event in `main.go`). Dieser Beispielcode soll durch eigenen Code ersetzt werden.
-- `internal/` ist noch leer.
-- Der Go-Modulname lautet noch `changeme`.
+- Einträge anlegen, anzeigen, bearbeiten und löschen funktioniert, inklusive Bildern per Drag and Drop und Cover-Foto.
+- Die Seite „Einträge verwalten“ enthält eine Tabelle aller Einträge und die Pflege von Sorten, Gattungen und Farben.
+- Daten liegen in SQLite (`modernc.org/sqlite`), Bilder als Kopien in `%LOCALAPPDATA%\gemuese-db\images`.
 
 ## Offene Punkte
 
-- Speicherung der Daten (z. B. SQLite)
-- Ablage der Bilder (Dateisystem oder Datenbank)
 - Weitere Felder (z. B. Menge, Einheit, Erntedatum, Lagerort)
-- Feste oder frei anlegbare Kategorien
+- Soll eine Sorte auf ihre Gattung verweisen?
+- Etiketten drucken und Etiketten-Builder
+- Auto-Updater (siehe `docs/updates.md`)

@@ -2,7 +2,7 @@
 
 ## Speicherung
 
-Die Daten liegen in einer lokalen **SQLite-Datenbank**.
+Die Daten liegen in einer lokalen **SQLite-Datenbank**. Das Schema entsteht über die Migrationen in `internal/database/migrations/` (siehe [architektur.md](architektur.md)).
 
 ## Tabellen
 
@@ -12,17 +12,20 @@ Tabellen- und Spaltennamen sind englisch (siehe Konventionen in `AGENTS.md`). De
 
 ```mermaid
 erDiagram
-    entries }o--|| varieties : "variety_id"
-    entries }o--|| genera : "genus_id"
-    entries }o--|| colors : "color_id"
+    entries }o--o| varieties : "variety_id"
+    entries }o--o| genera : "genus_id"
+    entries }o--o| colors : "color_id"
+    entries |o--o{ images : "entry_id"
 
     entries {
         INTEGER id PK
         TEXT name
+        TEXT description
         INTEGER variety_id FK
         INTEGER genus_id FK
         INTEGER color_id FK
-        TEXT description
+        TEXT created_at
+        TEXT updated_at
     }
     varieties {
         INTEGER id PK
@@ -38,6 +41,7 @@ erDiagram
     }
     images {
         INTEGER id PK
+        INTEGER entry_id FK
         TEXT path
         INTEGER is_cover
         TEXT updated_at
@@ -46,49 +50,50 @@ erDiagram
 
 ### `entries` (Obst- und Gemüse-Einträge)
 
-Führt alle Angaben zu einem Eintrag zusammen.
+Führt alle Angaben zu einem Eintrag zusammen. Pflicht ist nur der Name.
 
 | Spalte | Typ | Beschreibung |
 |---|---|---|
 | `id` | INTEGER, Primärschlüssel | ID des Eintrags |
-| `name` | TEXT | Vom Nutzer eingegebener Name |
-| `variety_id` | INTEGER, Fremdschlüssel → `varieties.id` | Sorte |
-| `genus_id` | INTEGER, Fremdschlüssel → `genera.id` | Gattung |
-| `color_id` | INTEGER, Fremdschlüssel → `colors.id` | Farbe |
-| `description` | TEXT | Beschreibung |
+| `name` | TEXT, Pflicht | Vom Nutzer eingegebener Name |
+| `description` | TEXT, Standard `''` | Beschreibung |
+| `variety_id` | INTEGER, optional, → `varieties.id` | Sorte |
+| `genus_id` | INTEGER, optional, → `genera.id` | Gattung |
+| `color_id` | INTEGER, optional, → `colors.id` | Farbe |
+| `created_at` | TEXT (ISO 8601) | Zeitpunkt der Anlage |
+| `updated_at` | TEXT (ISO 8601) | Zeitpunkt der letzten Änderung |
 
-### `varieties` (Sorten)
+Die Fremdschlüssel sind `ON DELETE RESTRICT`: Eine Sorte, Gattung oder Farbe lässt sich nicht löschen, solange ein Eintrag sie verwendet.
 
-| Spalte | Typ | Beschreibung |
-|---|---|---|
-| `id` | INTEGER, Primärschlüssel | ID der Sorte |
-| `name` | TEXT | Name der Sorte |
+### `varieties` (Sorten), `genera` (Gattungen), `colors` (Farben)
 
-### `genera` (Gattungen)
-
-| Spalte | Typ | Beschreibung |
-|---|---|---|
-| `id` | INTEGER, Primärschlüssel | ID der Gattung |
-| `name` | TEXT | Name der Gattung |
-
-### `colors` (Farben)
+Alle drei Tabellen sind gleich aufgebaut:
 
 | Spalte | Typ | Beschreibung |
 |---|---|---|
-| `id` | INTEGER, Primärschlüssel | ID der Farbe |
-| `name` | TEXT | Name der Farbe |
+| `id` | INTEGER, Primärschlüssel | ID |
+| `name` | TEXT, eindeutig ohne Beachtung der Groß-/Kleinschreibung | Name, z. B. „Rot“ |
+
+Durch `UNIQUE COLLATE NOCASE` kann es „Rot“ und „rot“ nicht gleichzeitig geben.
 
 ### `images` (Bilder)
+
+Jedes Bild gehört zu genau einem Eintrag.
 
 | Spalte | Typ | Beschreibung |
 |---|---|---|
 | `id` | INTEGER, Primärschlüssel | ID des Bildes |
-| `path` | TEXT | Pfad zur Bilddatei |
+| `entry_id` | INTEGER, optional, → `entries.id` | Zugehöriger Eintrag. `NULL`, solange das Bild importiert, der Eintrag aber noch nicht gespeichert ist. |
+| `path` | TEXT, eindeutig | Dateiname relativ zum Bilderordner |
 | `is_cover` | INTEGER (Boolean: `0` / `1`) | Ob das Bild das Cover-Foto ist |
 | `updated_at` | TEXT (ISO 8601) | Zeitpunkt der letzten Änderung |
 
+- `ON DELETE CASCADE`: Wird ein Eintrag gelöscht, verschwinden auch seine Bild-Datensätze. Die Dateien löscht die Anwendung.
+- Ein teilweiser eindeutiger Index (`… WHERE is_cover = 1`) stellt sicher, dass jeder Eintrag höchstens ein Cover hat.
+- Hat ein Eintrag Bilder, aber kein gewähltes Cover, wird das erste Bild automatisch zum Cover.
+
 SQLite hat weder einen eigenen Datums- noch einen Boolean-Typ:
-- Zeitpunkte werden als ISO-8601-Text gespeichert, z. B. `2026-12-09T14:30:00Z`.
+- Zeitpunkte werden als ISO-8601-Text in UTC gespeichert, z. B. `2026-12-09T14:30:00Z`.
 - Wahrheitswerte werden als `INTEGER` mit `0` (falsch) und `1` (wahr) gespeichert, abgesichert durch `CHECK (is_cover IN (0, 1))`. Standardwert ist `0`.
 
 ## Bilder
@@ -97,9 +102,17 @@ Bilder werden **nicht in der Datenbank** gespeichert, sondern als Dateien im Dat
 
 ### Ablauf
 
-1. Der Nutzer zieht ein oder mehrere Bilder per **Drag and Drop** in die Anwendung.
-2. Die Anwendung **verschiebt** die Datei in den Bilderordner der Anwendung (siehe unten).
-3. Die Datenbank speichert den Verweis auf die Datei.
+1. Der Nutzer zieht ein oder mehrere Bilder per **Drag and Drop** ins Formular oder wählt sie über „Dateien auswählen“.
+2. Die Anwendung **kopiert** jede Datei in den Bilderordner. Das Original bleibt unverändert liegen.
+3. Die Kopie bekommt einen zufälligen Namen (32 Hex-Zeichen plus Endung), damit es keine Namenskonflikte gibt.
+4. Ein Datensatz mit `entry_id = NULL` wird angelegt. Das Bild erscheint sofort als Vorschau.
+5. **Speichern:** Die Bilder werden dem Eintrag zugeordnet.
+6. **Formular verlassen ohne Speichern:** Die gerade importierten Bilder werden wieder entfernt.
+7. **Beim Start:** Übrig gebliebene Bilder ohne Eintrag und Dateien ohne Datensatz (z. B. nach einem Absturz) werden aufgeräumt.
+
+Weil nur Kopien entfernt werden, gehen dabei nie Originale verloren.
+
+**Erlaubt** sind JPG, PNG, WebP und GIF bis höchstens 25 MB pro Datei.
 
 ### Speicherort
 
@@ -117,12 +130,5 @@ Unter Linux entspricht das `~/.local/share/gemuese-db/`.
 
 ## Offen
 
-- **Verknüpfung von Bildern und Einträgen:** Noch nicht festgelegt. Ein Bild pro Eintrag ginge über eine Spalte `image_id` in `entries`. Mehrere Bilder pro Eintrag gingen über eine Spalte `entry_id` in `images` oder eine eigene Verknüpfungstabelle.
-- **Nur ein Cover pro Eintrag:** Sobald Bilder einem Eintrag zugeordnet sind, sollte die Datenbank sicherstellen, dass pro Eintrag höchstens ein Bild `is_cover = 1` hat. Das geht in SQLite mit einem teilweisen eindeutigen Index (`CREATE UNIQUE INDEX … WHERE is_cover = 1`).
-- **Pflichtfelder:** Welche Spalten in `entries` dürfen leer bleiben, z. B. wenn die Sorte unbekannt ist?
 - **Sorte und Gattung:** Eine Sorte gehört fachlich meist zu genau einer Gattung. Soll `varieties` daher auf `genera` verweisen?
-- **Eindeutige Namen:** Sollen Namen in `varieties`, `genera` und `colors` eindeutig sein, damit z. B. „Rot“ nicht doppelt angelegt wird?
-- Benennung der Bilddateien, z. B. eindeutige ID statt Originalname, damit es keine Namenskonflikte gibt
-- In der Datenbank nur den relativen Pfad zum Bilderordner speichern, damit der Ordner später verschiebbar bleibt
-- Umgang mit Dateien, die schon im Bilderordner liegen oder gelöscht wurden
-- Erlaubte Bildformate und maximale Dateigröße
+- **Weitere Felder:** z. B. Menge, Einheit, Erntedatum, Lagerort

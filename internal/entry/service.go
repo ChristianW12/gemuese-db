@@ -1,1 +1,193 @@
 package entry
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"slices"
+	"strings"
+	"time"
+
+	"gemuese-db/internal/database"
+	"gemuese-db/internal/image"
+)
+
+const (
+	maxNameLength        = 100
+	maxDescriptionLength = 10000
+)
+
+// Service is the API the frontend uses for entries.
+// Error messages are German because they are shown to the user.
+type Service struct {
+	db      *sql.DB
+	repo    *Repository
+	images  *image.Repository
+	storage *image.Storage
+}
+
+// NewService creates the entry service. It needs the database handle to run
+// transactions, and the image repository and storage to link and delete images.
+func NewService(db *sql.DB, repo *Repository, images *image.Repository, storage *image.Storage) *Service {
+	return &Service{db: db, repo: repo, images: images, storage: storage}
+}
+
+// List returns all entries in short form for lists and tables.
+func (s *Service) List(ctx context.Context) ([]Summary, error) {
+	return s.repo.List(ctx)
+}
+
+// Get returns one entry including its images.
+func (s *Service) Get(ctx context.Context, id int64) (Entry, error) {
+	e, err := s.repo.Get(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return Entry{}, errors.New("Der Eintrag existiert nicht mehr")
+	}
+	if err != nil {
+		return Entry{}, err
+	}
+
+	if e.Images, err = s.images.ListByEntry(ctx, id); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
+}
+
+// Create saves a new entry and links the given images to it.
+func (s *Service) Create(ctx context.Context, in Input) (Entry, error) {
+	in, err := clean(in)
+	if err != nil {
+		return Entry{}, err
+	}
+
+	var id int64
+	// Entry and image links are saved together: either both succeed or nothing changes.
+	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		if id, err = s.repo.WithTx(tx).Insert(ctx, in, now()); err != nil {
+			return err
+		}
+		return s.linkImages(ctx, tx, id, in)
+	})
+	if err != nil {
+		return Entry{}, friendlyError(err)
+	}
+
+	return s.Get(ctx, id)
+}
+
+// Update saves changes to an entry. Images missing from in.ImageIDs are deleted.
+func (s *Service) Update(ctx context.Context, id int64, in Input) (Entry, error) {
+	in, err := clean(in)
+	if err != nil {
+		return Entry{}, err
+	}
+
+	var removed []string
+	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := s.repo.WithTx(tx).Update(ctx, id, in, now()); err != nil {
+			return err
+		}
+		// Delete images the user removed in the form and remember their files.
+		var err error
+		if removed, err = s.images.WithTx(tx).DeleteFromEntryExcept(ctx, id, in.ImageIDs); err != nil {
+			return err
+		}
+		return s.linkImages(ctx, tx, id, in)
+	})
+	if err != nil {
+		return Entry{}, friendlyError(err)
+	}
+
+	// Files are removed only after the commit. If this fails, the database is
+	// still correct and the startup cleanup removes the leftover files later.
+	if err := s.storage.RemoveAll(removed); err != nil {
+		log.Printf("remove images of entry %d: %v", id, err)
+	}
+
+	return s.Get(ctx, id)
+}
+
+// Delete removes an entry together with all its images.
+func (s *Service) Delete(ctx context.Context, id int64) error {
+	var files []string
+	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		// Read the file names first, because CASCADE removes the rows with the entry.
+		var err error
+		if files, err = s.images.WithTx(tx).FilenamesByEntry(ctx, id); err != nil {
+			return err
+		}
+		return s.repo.WithTx(tx).Delete(ctx, id)
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil // already deleted
+	}
+	if err != nil {
+		return err
+	}
+
+	if err := s.storage.RemoveAll(files); err != nil {
+		log.Printf("remove images of entry %d: %v", id, err)
+	}
+	return nil
+}
+
+// linkImages assigns the images to the entry and sets the cover.
+// Without a valid cover choice the first image becomes the cover.
+func (s *Service) linkImages(ctx context.Context, tx *sql.Tx, entryID int64, in Input) error {
+	if len(in.ImageIDs) == 0 {
+		return nil
+	}
+	cover := in.ImageIDs[0]
+	if in.CoverImageID != nil && slices.Contains(in.ImageIDs, *in.CoverImageID) {
+		cover = *in.CoverImageID
+	}
+	return s.images.WithTx(tx).AssignToEntry(ctx, entryID, in.ImageIDs, cover)
+}
+
+// clean trims the text fields and validates the input.
+func clean(in Input) (Input, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Description = strings.TrimSpace(in.Description)
+
+	if in.Name == "" {
+		return in, errors.New("Bitte einen Namen eingeben")
+	}
+	if len([]rune(in.Name)) > maxNameLength {
+		return in, fmt.Errorf("Der Name darf höchstens %d Zeichen lang sein", maxNameLength)
+	}
+	if len([]rune(in.Description)) > maxDescriptionLength {
+		return in, fmt.Errorf("Die Beschreibung darf höchstens %d Zeichen lang sein", maxDescriptionLength)
+	}
+
+	// Remove duplicate image IDs, keeping the order (the first one may become the cover).
+	seen := map[int64]bool{}
+	ids := in.ImageIDs[:0:0]
+	for _, id := range in.ImageIDs {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	in.ImageIDs = ids
+
+	return in, nil
+}
+
+// friendlyError translates technical errors into messages for the user.
+func friendlyError(err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return errors.New("Der Eintrag existiert nicht mehr")
+	case strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
+		return errors.New("Sorte, Gattung oder Farbe existiert nicht mehr. Bitte neu auswählen.")
+	}
+	return err
+}
+
+// now returns the current time as ISO 8601 text in UTC.
+func now() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}

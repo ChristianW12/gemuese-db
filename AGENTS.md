@@ -10,7 +10,11 @@ Ein Eintrag hat einen Namen, optional Sorte, Gattung und Farbe, eine Beschreibun
 
 ## Dokumentation
 
-- [docs/architektur.md](docs/architektur.md): Aufbau von Backend und Frontend, welcher Code wohin gehört
+- [docs/architektur.md](docs/architektur.md): Grober Überblick über Gesamtaufbau und Kommunikation zwischen Frontend und Backend
+- [docs/backend/struktur.md](docs/backend/struktur.md): Go-Projektstruktur, `main.go`, `paths`, `database` und Migrationen
+- [docs/backend/fachpakete.md](docs/backend/fachpakete.md): Go-Fachpakete `catalog`, `entry` und `image` mit Services und Abläufen
+- [docs/frontend/struktur-und-services.md](docs/frontend/struktur-und-services.md): Angular-Struktur, Routing, Services und `shared/`-Hilfsmodule
+- [docs/frontend/seiten-und-komponenten.md](docs/frontend/seiten-und-komponenten.md): Alle Seiten, Komponenten, Buttons, UI-Logik und Service-Verbindungen
 - [docs/datenmodell.md](docs/datenmodell.md): Tabellen, Bildablage, Speicherort
 - [docs/updates.md](docs/updates.md): Planung des Auto-Updaters (noch nicht umgesetzt)
 

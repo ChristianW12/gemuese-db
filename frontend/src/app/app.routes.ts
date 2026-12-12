@@ -25,9 +25,11 @@ export const routes: Routes = [
     loadComponent: () => import('./entry/entry-form/entry-form').then((m) => m.EntryForm),
   },
   {
-    path: 'verwalten',
-    title: 'Einträge verwalten',
-    loadComponent: () => import('./manage/manage-page').then((m) => m.ManagePage),
+    path: 'schema',
+    title: 'Arten & Schema',
+    loadComponent: () => import('./schema/schema-page/schema-page').then((m) => m.SchemaPage),
   },
+  // The former page "Einträge verwalten" was replaced by "Arten & Schema".
+  { path: 'verwalten', redirectTo: 'schema' },
   { path: '**', redirectTo: 'eintraege' },
 ];

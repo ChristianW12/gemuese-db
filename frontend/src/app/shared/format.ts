@@ -10,10 +10,27 @@ export function formatNumber(n: number): string {
   return n.toLocaleString('de-DE');
 }
 
-/** Joins the names of the set lookup values with " · ", skipping empty ones. */
-export function joinNames(...items: ({ name: string } | null | undefined)[]): string {
-  return items
-    .filter((it): it is { name: string } => !!it)
-    .map((it) => it.name)
-    .join(' · ');
+/**
+ * Formats a stored attribute value for display according to its field type
+ * ("text", "number", "date", "boolean" or "select"). Empty values become "–".
+ */
+export function formatAttributeValue(fieldType: string, value: string): string {
+  if (value === '') return '–';
+  switch (fieldType) {
+    case 'boolean':
+      return value === '1' ? 'Ja' : 'Nein';
+    case 'number': {
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toLocaleString('de-DE', { maximumFractionDigits: 10 }) : value;
+    }
+    case 'date': {
+      // Built from the parts, so the date does not shift with the time zone.
+      const [y, m, d] = value.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+    default:
+      return value;
+  }
 }

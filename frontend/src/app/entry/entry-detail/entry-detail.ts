@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { errorMessage } from '../../shared/errors';
-import { formatDate } from '../../shared/format';
+import { formatAttributeValue, formatDate } from '../../shared/format';
 import { Entry, EntryService } from '../entry.service';
 
 /** Shows one entry with all images and details. */
@@ -21,6 +21,7 @@ export class EntryDetail implements OnInit {
   protected readonly entry = signal<Entry | null>(null);
   protected readonly error = signal('');
   protected readonly formatDate = formatDate;
+  protected readonly formatAttributeValue = formatAttributeValue;
 
   /** The image shown large; starts with the cover (the backend sends it first). */
   protected readonly selectedImageId = signal<number | null>(null);

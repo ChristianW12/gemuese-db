@@ -1,15 +1,24 @@
 import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { CatalogService, Item, Kind } from '../../catalog/catalog.service';
 import { Image, ImageService } from '../../image/image.service';
 import { ImageDropZone } from '../../image/image-drop-zone/image-drop-zone';
-import { Combobox } from '../../shared/combobox/combobox';
+import { Attribute, FieldType, SchemaService } from '../../schema/schema.service';
+import { Combobox, ComboboxItem } from '../../shared/combobox/combobox';
 import { errorMessage } from '../../shared/errors';
 import { EntryService, Input } from '../entry.service';
+import {
+  emptyFormValues,
+  FormValues,
+  hasFilledValues,
+  toValueInputs,
+  valuesFromEntry,
+} from './attribute-values';
 
 /**
  * Form for creating and editing an entry.
  * Route "eintraege/neu" creates, "eintraege/:id/bearbeiten" edits.
+ *
+ * The fields below the type depend on the columns defined for the chosen type.
  *
  * Images are imported immediately when dropped, but only linked to the entry on save.
  * Images imported in this form that were never saved are discarded when the form is left.
@@ -25,18 +34,21 @@ export class EntryForm implements OnInit {
 
   private readonly entries = inject(EntryService);
   private readonly images = inject(ImageService);
-  private readonly catalogService = inject(CatalogService);
+  private readonly schema = inject(SchemaService);
   private readonly router = inject(Router);
 
-  protected readonly Kind = Kind;
-  protected readonly catalog = this.catalogService.catalog;
+  protected readonly FieldType = FieldType;
+
+  /** Types offered in the type combobox. */
+  protected readonly typeItems = computed<ComboboxItem[]>(() =>
+    this.schema.types().map((t) => ({ id: t.id, name: t.name })),
+  );
 
   // Form fields
   protected readonly name = signal('');
   protected readonly description = signal('');
-  protected readonly variety = signal<Item | null>(null);
-  protected readonly genus = signal<Item | null>(null);
-  protected readonly color = signal<Item | null>(null);
+  protected readonly plantType = signal<ComboboxItem | null>(null);
+  protected readonly values = signal<FormValues>(emptyFormValues());
   protected readonly imageList = signal<Image[]>([]);
   protected readonly coverId = signal<number | null>(null);
 
@@ -47,9 +59,26 @@ export class EntryForm implements OnInit {
   protected readonly error = signal('');
   protected readonly importErrors = signal<string[]>([]);
   protected readonly nameTouched = signal(false);
+  protected readonly typeTouched = signal(false);
 
   protected readonly isEdit = computed(() => this.id() !== undefined);
   protected readonly nameMissing = computed(() => this.name().trim() === '');
+  protected readonly typeMissing = computed(() => this.plantType() === null);
+
+  /** Columns of the chosen type in their order. */
+  protected readonly attributes = computed<Attribute[]>(() => {
+    const id = this.plantType()?.id;
+    return this.schema.types().find((t) => t.id === id)?.attributes ?? [];
+  });
+
+  /** Type of the saved entry, to warn before its values are dropped on a type change. */
+  private readonly original = signal<{ id: number; name: string; hasValues: boolean } | null>(null);
+  protected readonly typeChangeWarning = computed(() => {
+    const o = this.original();
+    const current = this.plantType();
+    if (!o || !o.hasValues || !current || current.id === o.id) return null;
+    return `Beim Wechsel der Art werden die bisherigen Attributwerte von „${o.name}“ beim Speichern entfernt.`;
+  });
 
   /** IDs of images imported in this form that are not saved yet. */
   private readonly unsavedImageIds = new Set<number>();
@@ -63,16 +92,16 @@ export class EntryForm implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      await this.catalogService.load();
+      await this.schema.load();
 
       const id = this.id();
       if (id !== undefined) {
         const e = await this.entries.get(Number(id));
         this.name.set(e.name);
         this.description.set(e.description);
-        this.variety.set(e.variety);
-        this.genus.set(e.genus);
-        this.color.set(e.color);
+        this.plantType.set({ id: e.plantType.id, name: e.plantType.name });
+        this.values.set(valuesFromEntry(e));
+        this.original.set({ ...e.plantType, hasValues: hasFilledValues(e) });
         this.imageList.set(e.images ?? []);
         this.coverId.set(e.images?.find((img) => img.isCover)?.id ?? null);
       }
@@ -83,20 +112,32 @@ export class EntryForm implements OnInit {
     }
   }
 
-  /** Creates a new variety, genus or color typed into a combobox and selects it. */
-  protected async createCatalogItem(kind: Kind, name: string): Promise<void> {
+  /** Creates a type typed into the type combobox and selects it. */
+  protected async createType(name: string): Promise<void> {
     try {
-      const item = await this.catalogService.create(kind, name);
-      const field =
-        kind === Kind.KindVariety
-          ? this.variety
-          : kind === Kind.KindGenus
-            ? this.genus
-            : this.color;
-      field.set(item);
+      const t = await this.schema.createType(name);
+      this.plantType.set({ id: t.id, name: t.name });
     } catch (err) {
       this.error.set(errorMessage(err));
     }
+  }
+
+  /** Creates a value typed into a select field and selects it. */
+  protected async createOption(attributeId: number, name: string): Promise<void> {
+    try {
+      const o = await this.schema.createOption(attributeId, name);
+      this.setOption(attributeId, { id: o.id, name: o.name });
+    } catch (err) {
+      this.error.set(errorMessage(err));
+    }
+  }
+
+  protected setOption(attributeId: number, item: ComboboxItem | null): void {
+    this.values.update((v) => ({ ...v, options: { ...v.options, [attributeId]: item } }));
+  }
+
+  protected setText(attributeId: number, text: string): void {
+    this.values.update((v) => ({ ...v, text: { ...v.text, [attributeId]: text } }));
   }
 
   /** Imports dropped or picked files and shows them as previews. */
@@ -134,14 +175,15 @@ export class EntryForm implements OnInit {
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
     this.nameTouched.set(true);
-    if (this.nameMissing() || this.saving()) return;
+    this.typeTouched.set(true);
+    const type = this.plantType();
+    if (this.nameMissing() || !type || this.saving()) return;
 
     const input: Input = {
       name: this.name(),
       description: this.description(),
-      varietyId: this.variety()?.id ?? null,
-      genusId: this.genus()?.id ?? null,
-      colorId: this.color()?.id ?? null,
+      plantTypeId: type.id,
+      values: toValueInputs(this.attributes(), this.values()),
       imageIds: this.imageList().map((img) => img.id),
       coverImageId: this.coverId(),
     };

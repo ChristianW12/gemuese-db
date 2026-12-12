@@ -1,27 +1,10 @@
-import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EntryService, Summary } from '../entry.service';
+import { SchemaService } from '../../schema/schema.service';
+import { EntryService } from '../entry.service';
 import { EntryList } from './entry-list';
-
-const tomato = { id: 1, name: 'Tomate' };
-const apple = { id: 2, name: 'Apfel' };
-const red = { id: 10, name: 'Rot' };
-const yellow = { id: 11, name: 'Gelb' };
-
-function summary(
-  id: number,
-  name: string,
-  variety: Summary['variety'],
-  color: Summary['color'],
-): Summary {
-  return { id, name, variety, genus: null, color, coverUrl: '', imageCount: 0, updatedAt: '' };
-}
-
-const entries: Summary[] = [
-  summary(1, 'Ochsenherz', tomato, red),
-  summary(2, 'Goldene Königin', tomato, yellow),
-  summary(3, 'Boskoop', apple, red),
-];
+import { testEntries, testTypes } from './entry-list.test-data';
 
 describe('EntryList', () => {
   beforeEach(async () => {
@@ -29,8 +12,12 @@ describe('EntryList', () => {
       imports: [EntryList],
       providers: [
         provideRouter([]),
-        // Replaces the Wails bindings with fixed test data.
-        { provide: EntryService, useValue: { list: () => Promise.resolve(entries) } },
+        // Replace the Wails bindings with fixed test data.
+        { provide: EntryService, useValue: { list: () => Promise.resolve(testEntries) } },
+        {
+          provide: SchemaService,
+          useValue: { types: signal(testTypes), load: () => Promise.resolve() },
+        },
       ],
     }).compileComponents();
   });
@@ -39,77 +26,84 @@ describe('EntryList', () => {
     const fixture = TestBed.createComponent(EntryList);
     await fixture.whenStable();
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    return { fixture, el };
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  async function settle(fixture: ComponentFixture<EntryList>) {
+    await fixture.whenStable();
+    fixture.detectChanges();
   }
 
   const cardNames = (el: HTMLElement) =>
     [...el.querySelectorAll('ul.grid li p:first-child')].map((p) => p.textContent?.trim());
 
-  /** Clicks the sidebar checkbox for a value, e.g. ("Farbe", "Rot"). */
-  async function clickOption(
-    fixture: Awaited<ReturnType<typeof render>>['fixture'],
-    section: string,
-    name: string,
-  ) {
+  const sectionTitles = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-entry-filter-sidebar section > button .truncate')].map((s) =>
+      s.textContent?.trim(),
+    );
+
+  /** Clicks the sidebar checkbox of a value, e.g. ("Farbe", "Rot"). */
+  async function clickOption(fixture: ComponentFixture<EntryList>, section: string, label: string) {
     const el = fixture.nativeElement as HTMLElement;
-    const sectionEl = [...el.querySelectorAll('app-entry-filter-sidebar section')].find((s) =>
-      s.querySelector('button')?.textContent?.includes(section),
+    const sectionEl = [...el.querySelectorAll('app-entry-filter-sidebar section')].find(
+      (s) => s.querySelector('button .truncate')?.textContent?.trim() === section,
     )!;
-    const label = [...sectionEl.querySelectorAll('label')].find((l) =>
-      l.textContent?.includes(name),
+    const option = [...sectionEl.querySelectorAll('label')].find(
+      (l) => l.querySelector('.flex-1')?.textContent?.trim() === label,
     )!;
-    label.querySelector('input')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    option.querySelector('input')!.click();
+    await settle(fixture);
   }
 
-  it('shows all entries and the total count', async () => {
+  it('shows all entries, the total count and only the type section', async () => {
     const { el } = await render();
-    expect(cardNames(el)).toHaveLength(3);
-    expect(el.querySelector('h1')?.textContent).toContain('3');
+    expect(cardNames(el)).toEqual(['Afra', 'Goldene Königin', 'Linda', 'Ochsenherz']);
+    expect(el.querySelector('h1')?.textContent).toContain('4');
+    expect(sectionTitles(el)).toEqual(['Art']);
+    expect(el.textContent).toContain('Art wählen, um nach deren Eigenschaften zu filtern');
   });
 
-  it('adds a filter from the sidebar and removes it via the chip', async () => {
+  it('shows the columns of a selected type and filters by them', async () => {
     const { fixture, el } = await render();
-    await clickOption(fixture, 'Farbe', 'Rot');
-    expect(cardNames(el)).toEqual(['Ochsenherz', 'Boskoop']);
-    expect(el.querySelector('h1')?.textContent).toContain('2 von 3');
+    await clickOption(fixture, 'Art', 'Tomate');
+    expect(cardNames(el)).toEqual(['Goldene Königin', 'Ochsenherz']);
+    expect(el.querySelector('h1')?.textContent).toContain('2 von 4');
+    expect(sectionTitles(el)).toEqual(['Art', 'Farbe', 'Veredelt']);
 
-    const chip = el.querySelector<HTMLButtonElement>(
+    await clickOption(fixture, 'Farbe', 'Rot');
+    expect(cardNames(el)).toEqual(['Ochsenherz']);
+
+    el.querySelector<HTMLButtonElement>(
       'button[aria-label="Filter Farbe: Rot entfernen"]',
-    )!;
-    chip.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(cardNames(el)).toHaveLength(3);
+    )!.click();
+    await settle(fixture);
+    expect(cardNames(el)).toEqual(['Goldene Königin', 'Ochsenherz']);
   });
 
-  it('combines OR within a field and AND across fields', async () => {
+  it('drops the column filters when the type is deselected', async () => {
     const { fixture, el } = await render();
+    await clickOption(fixture, 'Art', 'Tomate');
     await clickOption(fixture, 'Farbe', 'Rot');
-    await clickOption(fixture, 'Farbe', 'Gelb');
-    expect(cardNames(el)).toHaveLength(3);
-
-    await clickOption(fixture, 'Sorte', 'Apfel');
-    expect(cardNames(el)).toEqual(['Boskoop']);
+    await clickOption(fixture, 'Art', 'Tomate');
+    expect(cardNames(el)).toHaveLength(4);
+    expect(el.querySelectorAll('button[aria-label^="Filter "]')).toHaveLength(0);
   });
 
   it('applies the search on top of the filters', async () => {
     const { fixture, el } = await render();
-    await clickOption(fixture, 'Sorte', 'Tomate');
+    await clickOption(fixture, 'Art', 'Tomate');
     const search = el.querySelector<HTMLInputElement>('input[aria-label="Einträge durchsuchen"]')!;
     search.value = 'gold';
     search.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await settle(fixture);
     expect(cardNames(el)).toEqual(['Goldene Königin']);
   });
 
   it('shows an empty state with reset when nothing matches', async () => {
     const { fixture, el } = await render();
-    await clickOption(fixture, 'Sorte', 'Apfel');
-    await clickOption(fixture, 'Farbe', 'Gelb');
+    await clickOption(fixture, 'Art', 'Tomate');
+    await clickOption(fixture, 'Farbe', 'Rot');
+    await clickOption(fixture, 'Veredelt', 'Nein');
     expect(cardNames(el)).toHaveLength(0);
     expect(el.textContent).toContain('Keine Einträge für die gewählten Filter gefunden.');
 
@@ -117,8 +111,7 @@ describe('EntryList', () => {
       (b) => b.textContent?.trim() === 'Filter zurücksetzen',
     );
     reset[reset.length - 1].click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(cardNames(el)).toHaveLength(3);
+    await settle(fixture);
+    expect(cardNames(el)).toHaveLength(4);
   });
 });

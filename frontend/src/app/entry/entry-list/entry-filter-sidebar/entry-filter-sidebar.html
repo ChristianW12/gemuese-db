@@ -1,16 +1,16 @@
 <div class="rounded-lg border border-stone-200 bg-white px-3 py-1">
-  @for (key of keys; track key) {
-    @let selectedCount = selection()[key].size;
-    @let isCollapsed = collapsed().has(key);
+  @for (section of sections(); track section.id; let first = $first) {
+    @let selectedCount = section.selected.size;
+    @let isCollapsed = collapsed().has(section.id);
     <section class="border-b border-stone-200 py-2 last:border-b-0">
       <button
         type="button"
-        (click)="toggleSection(key)"
+        (click)="toggleSection(section.id)"
         [attr.aria-expanded]="!isCollapsed"
-        class="flex w-full items-center justify-between gap-2 rounded px-1 py-1 text-sm font-medium text-stone-900 hover:bg-stone-50"
+        class="flex w-full items-center justify-between gap-2 rounded px-1 py-1 text-left text-sm font-medium text-stone-900 hover:bg-stone-50"
       >
-        <span class="flex items-center gap-2">
-          {{ labels[key] }}
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate">{{ section.title }}</span>
           @if (selectedCount) {
             <span
               class="rounded-full bg-green-50 px-1.5 text-xs font-medium text-green-800 tabular-nums"
@@ -23,7 +23,7 @@
           aria-hidden="true"
           viewBox="0 0 20 20"
           fill="currentColor"
-          class="h-4 w-4 text-stone-400 transition-transform"
+          class="h-4 w-4 shrink-0 text-stone-400 transition-transform"
           [class.-rotate-90]="isCollapsed"
         >
           <path
@@ -35,26 +35,26 @@
       </button>
 
       @if (!isCollapsed) {
-        @if (options()[key].length > searchThreshold) {
+        @if (section.options.length > searchThreshold) {
           <input
             type="search"
-            [attr.aria-label]="labels[key] + ' durchsuchen'"
+            [attr.aria-label]="section.title + ' durchsuchen'"
             placeholder="Filtern"
-            [value]="search()[key]"
-            (input)="setSearch(key, $any($event.target).value)"
+            [value]="search()[section.id] ?? ''"
+            (input)="setSearch(section.id, $any($event.target).value)"
             class="mt-1 w-full rounded-md border border-stone-300 bg-white px-2 py-1 text-xs placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
           />
         }
 
-        @let visible = visibleOptions(key);
-        @if (!options()[key].length) {
+        @let visible = visibleOptions(section);
+        @if (!section.options.length) {
           <p class="px-1 py-1 text-xs text-stone-400">Keine Werte vergeben</p>
         } @else if (!visible.length) {
           <p class="px-1 py-1 text-xs text-stone-400">Keine Treffer</p>
         } @else {
           <ul class="mt-1 max-h-52 overflow-y-auto">
-            @for (o of visible; track o.id) {
-              @let selected = selection()[key].has(o.id);
+            @for (o of visible; track o.key) {
+              @let selected = section.selected.has(o.key);
               <li>
                 <label
                   class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm"
@@ -67,16 +67,20 @@
                   <input
                     type="checkbox"
                     [checked]="selected"
-                    (change)="toggle.emit({ key, id: o.id })"
+                    (change)="toggle.emit({ sectionId: section.id, key: o.key })"
                     class="h-3.5 w-3.5 accent-green-700"
                   />
-                  <span class="min-w-0 flex-1 truncate">{{ o.name }}</span>
+                  <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
                   <span class="text-xs font-normal text-stone-400 tabular-nums">{{ o.count }}</span>
                 </label>
               </li>
             }
           </ul>
         }
+      }
+
+      @if (first && hint()) {
+        <p class="px-1 pt-2 text-xs text-stone-500">{{ hint() }}</p>
       }
     </section>
   }

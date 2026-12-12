@@ -1,60 +1,54 @@
 import { Component, input, output, signal } from '@angular/core';
 import { fuzzyFilter } from '../../../shared/fuzzy';
-import {
-  FILTER_KEYS,
-  FILTER_LABELS,
-  FilterKey,
-  FilterOption,
-  FilterSelection,
-} from '../entry-filter';
+import { FilterOption, FilterSection } from '../entry-filter';
 
 /** Sections with more options than this get a small search field. */
 const SEARCH_THRESHOLD = 10;
 
+/** A section together with the keys selected in it. */
+export interface SidebarSection extends FilterSection {
+  selected: ReadonlySet<string>;
+}
+
 /**
- * Sidebar with one collapsible section per lookup field (Sorte, Gattung, Farbe).
- * Clicking a value toggles it; the parent owns the selection.
+ * Sidebar with one collapsible section per filter: first "Art", then the
+ * filterable columns of the selected types. Clicking a value toggles it;
+ * the parent owns the selection.
  */
 @Component({
   selector: 'app-entry-filter-sidebar',
   templateUrl: './entry-filter-sidebar.html',
 })
 export class EntryFilterSidebar {
-  readonly options = input.required<Record<FilterKey, FilterOption[]>>();
-  readonly selection = input.required<FilterSelection>();
+  readonly sections = input.required<SidebarSection[]>();
+  /** Shown below the first section, e.g. a hint to choose a type first. */
+  readonly hint = input('');
 
-  /** Emits the field and id of the value that was clicked. */
-  readonly toggle = output<{ key: FilterKey; id: number }>();
+  /** Emits the section and key of the value that was clicked. */
+  readonly toggle = output<{ sectionId: string; key: string }>();
 
-  protected readonly keys = FILTER_KEYS;
-  protected readonly labels = FILTER_LABELS;
   protected readonly searchThreshold = SEARCH_THRESHOLD;
 
   /** Sections the user has collapsed. All sections start expanded. */
-  protected readonly collapsed = signal<ReadonlySet<FilterKey>>(new Set());
+  protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
   /** Search text per section for long option lists. */
-  protected readonly search = signal<Record<FilterKey, string>>({
-    variety: '',
-    genus: '',
-    color: '',
-  });
+  protected readonly search = signal<Record<string, string>>({});
 
-  protected toggleSection(key: FilterKey): void {
+  protected toggleSection(id: string): void {
     const next = new Set(this.collapsed());
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
     this.collapsed.set(next);
   }
 
-  protected setSearch(key: FilterKey, value: string): void {
-    this.search.update((s) => ({ ...s, [key]: value }));
+  protected setSearch(id: string, value: string): void {
+    this.search.update((s) => ({ ...s, [id]: value }));
   }
 
   /** Options of a section, narrowed by its search text. */
-  protected visibleOptions(key: FilterKey): FilterOption[] {
-    const query = this.search()[key].trim();
-    const all = this.options()[key];
-    return query ? fuzzyFilter(all, query, (o) => o.name) : all;
+  protected visibleOptions(section: FilterSection): FilterOption[] {
+    const query = (this.search()[section.id] ?? '').trim();
+    return query ? fuzzyFilter(section.options, query, (o) => o.label) : section.options;
   }
 }

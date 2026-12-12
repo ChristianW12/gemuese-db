@@ -1,26 +1,30 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { SchemaService } from '../../schema/schema.service';
 import { errorMessage } from '../../shared/errors';
-import { formatNumber, joinNames } from '../../shared/format';
+import { formatNumber } from '../../shared/format';
 import { fuzzyFilter } from '../../shared/fuzzy';
 import { EntryService, Summary } from '../entry.service';
-import { EntryFilterSidebar } from './entry-filter-sidebar/entry-filter-sidebar';
+import { EntryFilterSidebar, SidebarSection } from './entry-filter-sidebar/entry-filter-sidebar';
 import {
   ActiveFilter,
-  FILTER_KEYS,
-  FILTER_LABELS,
-  FilterKey,
-  FilterOption,
+  TYPE_SECTION,
+  activeFilters,
+  attributeSections,
+  cardText,
   emptySelection,
-  filterOptions,
   hasSelection,
   matchesSelection,
-  toggleSelection,
+  searchText,
+  selectedKeys,
+  toggleAttribute,
+  toggleType,
+  typeSection,
 } from './entry-filter';
 
 /**
- * Overview of all entries as cards with cover image, a fuzzy search field
- * and a sidebar to filter by variety, genus and color.
+ * Overview of all entries as cards with cover image, a fuzzy search field and
+ * a sidebar to filter by type and then by the columns of the chosen types.
  */
 @Component({
   selector: 'app-entry-list',
@@ -29,48 +33,47 @@ import {
 })
 export class EntryList implements OnInit {
   private readonly entries = inject(EntryService);
+  private readonly schema = inject(SchemaService);
 
   protected readonly all = signal<Summary[]>([]);
   protected readonly query = signal('');
   protected readonly loading = signal(true);
   protected readonly error = signal('');
 
-  /** Selected variety, genus and color ids. */
+  /** Selected types and attribute values. */
   protected readonly selection = signal(emptySelection());
 
   /** Whether the sidebar is shown on narrow windows. From lg upwards it is always visible. */
   protected readonly filtersOpen = signal(false);
 
-  protected readonly joinNames = joinNames;
-  protected readonly formatNumber = formatNumber;
-  protected readonly labels = FILTER_LABELS;
+  protected readonly cardText = cardText;
 
-  /** Values in use per field, with entry counts, for the sidebar. */
-  protected readonly options = computed(() => {
-    const all = this.all();
-    return {
-      variety: filterOptions(all, 'variety'),
-      genus: filterOptions(all, 'genus'),
-      color: filterOptions(all, 'color'),
-    } satisfies Record<FilterKey, FilterOption[]>;
+  /** "Art" first, then the filterable columns of the selected types. */
+  private readonly sections = computed(() => [
+    typeSection(this.all()),
+    ...attributeSections(this.all(), this.schema.types(), this.selection().types),
+  ]);
+
+  /** Sections with their selected keys for the sidebar. */
+  protected readonly sidebarSections = computed<SidebarSection[]>(() => {
+    const selection = this.selection();
+    return this.sections().map((s) => ({ ...s, selected: selectedKeys(selection, s) }));
   });
+
+  protected readonly sidebarHint = computed(() =>
+    this.selection().types.size === 0 ? 'Art wählen, um nach deren Eigenschaften zu filtern' : '',
+  );
 
   protected readonly hasFilters = computed(() => hasSelection(this.selection()));
 
   /** Active filters in sidebar order, shown as removable chips. */
-  protected readonly activeFilters = computed<ActiveFilter[]>(() => {
-    const selection = this.selection();
-    const options = this.options();
-    return FILTER_KEYS.flatMap((key) =>
-      options[key]
-        .filter((o) => selection[key].has(o.id))
-        .map((o) => ({ key, id: o.id, name: o.name })),
-    );
-  });
+  protected readonly activeFilters = computed<ActiveFilter[]>(() =>
+    activeFilters(this.selection(), this.sections()),
+  );
 
   /**
-   * Filters by the selected lookup values first (cheap id checks),
-   * then runs the fuzzy search over name, variety, genus and color.
+   * Filters by type and attribute values first (cheap id checks), then runs
+   * the fuzzy search over name, type and attribute values.
    */
   protected readonly filtered = computed(() => {
     const selection = this.selection();
@@ -78,9 +81,7 @@ export class EntryList implements OnInit {
       ? this.all().filter((e) => matchesSelection(e, selection))
       : this.all();
     const query = this.query().trim();
-    return query
-      ? fuzzyFilter(base, query, (e) => `${e.name} ${joinNames(e.variety, e.genus, e.color)}`)
-      : base;
+    return query ? fuzzyFilter(base, query, searchText) : base;
   });
 
   /** "1.115" without search or filters, otherwise "42 von 1.115". */
@@ -93,7 +94,9 @@ export class EntryList implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      this.all.set(await this.entries.list());
+      // The schema provides the column order and names for the filter sections.
+      const [list] = await Promise.all([this.entries.list(), this.schema.load()]);
+      this.all.set(list);
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -101,8 +104,16 @@ export class EntryList implements OnInit {
     }
   }
 
-  protected toggleFilter(key: FilterKey, id: number): void {
-    this.selection.update((s) => toggleSelection(s, key, id));
+  /** Toggles a value from the sidebar or a chip. */
+  protected toggleFilter(sectionId: string, key: string): void {
+    if (sectionId === TYPE_SECTION) {
+      this.selection.update((s) => toggleType(s, Number(key)));
+      return;
+    }
+    const section = this.sections().find((s) => s.id === sectionId);
+    if (section?.attributeId === undefined || section.typeId === undefined) return;
+    const { attributeId, typeId } = section;
+    this.selection.update((s) => toggleAttribute(s, attributeId, typeId, key));
   }
 
   protected resetFilters(): void {

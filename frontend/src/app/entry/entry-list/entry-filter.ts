@@ -1,76 +1,205 @@
-import type { Summary } from '../entry.service';
+import type { PlantType } from '../../schema/schema.service';
+import { formatAttributeValue } from '../../shared/format';
+import type { AttributeValue, Summary } from '../entry.service';
 
-/** The lookup fields an entry list can be filtered by. */
-export type FilterKey = 'variety' | 'genus' | 'color';
+/** Id of the sidebar section for the types. Attribute sections use "attr:<id>". */
+export const TYPE_SECTION = 'type';
 
-export const FILTER_KEYS: readonly FilterKey[] = ['variety', 'genus', 'color'];
-
-export const FILTER_LABELS: Record<FilterKey, string> = {
-  variety: 'Sorte',
-  genus: 'Gattung',
-  color: 'Farbe',
-};
-
-/** Selected lookup ids per field. An empty set means "no filter" for that field. */
-export type FilterSelection = Record<FilterKey, ReadonlySet<number>>;
-
-/** A value that can be selected in the filter sidebar, with the number of entries using it. */
+/** A selectable value in the sidebar, with the number of entries using it. */
 export interface FilterOption {
-  id: number;
-  name: string;
+  key: string;
+  label: string;
   count: number;
 }
 
-/** A single active filter, used for the chips above the card grid. */
+/** One collapsible block in the sidebar, e.g. "Art" or "Kochtyp". */
+export interface FilterSection {
+  id: string;
+  title: string;
+  options: FilterOption[];
+  /** For attribute sections: the attribute and the type it belongs to. */
+  attributeId?: number;
+  typeId?: number;
+}
+
+/** Selected values of one attribute. typeId tells which entries the filter applies to. */
+export interface AttributeFilter {
+  typeId: number;
+  keys: ReadonlySet<string>;
+}
+
+/** Everything selected in the sidebar. Empty sets mean "no filter". */
+export interface FilterSelection {
+  types: ReadonlySet<number>;
+  attributes: ReadonlyMap<number, AttributeFilter>;
+}
+
+/** A single active filter, shown as a removable chip. */
 export interface ActiveFilter {
-  key: FilterKey;
-  id: number;
-  name: string;
+  sectionId: string;
+  key: string;
+  label: string;
 }
 
 export function emptySelection(): FilterSelection {
-  return { variety: new Set(), genus: new Set(), color: new Set() };
+  return { types: new Set(), attributes: new Map() };
 }
 
-/** True when at least one value is selected in any field. */
-export function hasSelection(selection: FilterSelection): boolean {
-  return FILTER_KEYS.some((key) => selection[key].size > 0);
+export function hasSelection(s: FilterSelection): boolean {
+  return s.types.size > 0 || [...s.attributes.values()].some((f) => f.keys.size > 0);
 }
 
-/** Collects all values of a field that are used by the entries, sorted alphabetically. */
-export function filterOptions(entries: readonly Summary[], key: FilterKey): FilterOption[] {
+/** Only select and boolean columns have a small set of values worth filtering by. */
+function isFilterable(fieldType: string): boolean {
+  return fieldType === 'select' || fieldType === 'boolean';
+}
+
+/** Key of a value for filtering: the option id for select, "1"/"0" for boolean. */
+export function valueKey(v: AttributeValue): string {
+  return v.optionId !== null ? String(v.optionId) : v.value;
+}
+
+/** Card subtitle: the type followed by the select values, e.g. "Tomate · Rot". */
+export function cardText(e: Summary): string {
+  const selects = (e.attributes ?? []).filter((a) => String(a.fieldType) === 'select');
+  return [e.plantType.name, ...selects.map((a) => a.value)].join(' · ');
+}
+
+/** Text the fuzzy search looks at: name, type and all attribute values except Ja/Nein. */
+export function searchText(e: Summary): string {
+  const values = (e.attributes ?? [])
+    .filter((a) => String(a.fieldType) !== 'boolean')
+    .map((a) => formatAttributeValue(a.fieldType, a.value));
+  return [e.name, e.plantType.name, ...values].join(' ');
+}
+
+/** The "Art" section: all types used by entries, with counts, sorted by name. */
+export function typeSection(entries: readonly Summary[]): FilterSection {
   const byId = new Map<number, FilterOption>();
-  for (const entry of entries) {
-    const item = entry[key];
-    if (!item) continue;
-    const option = byId.get(item.id);
+  for (const e of entries) {
+    const option = byId.get(e.plantType.id);
     if (option) option.count++;
-    else byId.set(item.id, { id: item.id, name: item.name, count: 1 });
+    else
+      byId.set(e.plantType.id, { key: String(e.plantType.id), label: e.plantType.name, count: 1 });
   }
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const options = [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'de'));
+  return { id: TYPE_SECTION, title: 'Art', options };
 }
 
 /**
- * Checks an entry against the selection: values within a field are combined
- * with OR, the fields themselves with AND.
+ * Sections for the filterable columns of the selected types, in type and column
+ * order. Only values used by at least one entry are offered. With several types
+ * selected, the type name is added to the title, e.g. "Farbe (Tomate)".
  */
-export function matchesSelection(entry: Summary, selection: FilterSelection): boolean {
-  return FILTER_KEYS.every((key) => {
-    const ids = selection[key];
-    if (ids.size === 0) return true;
-    const item = entry[key];
-    return !!item && ids.has(item.id);
-  });
+export function attributeSections(
+  entries: readonly Summary[],
+  types: readonly PlantType[],
+  selectedTypes: ReadonlySet<number>,
+): FilterSection[] {
+  if (selectedTypes.size === 0) return [];
+
+  // attribute id -> value key -> number of entries
+  const counts = new Map<number, Map<string, number>>();
+  for (const e of entries) {
+    if (!selectedTypes.has(e.plantType.id)) continue;
+    for (const v of e.attributes ?? []) {
+      if (!isFilterable(v.fieldType)) continue;
+      const c = counts.get(v.attributeId) ?? new Map<string, number>();
+      c.set(valueKey(v), (c.get(valueKey(v)) ?? 0) + 1);
+      counts.set(v.attributeId, c);
+    }
+  }
+
+  const sections: FilterSection[] = [];
+  for (const t of types) {
+    if (!selectedTypes.has(t.id)) continue;
+    for (const a of t.attributes ?? []) {
+      const c = counts.get(a.id);
+      if (!c || !isFilterable(a.fieldType)) continue;
+
+      const candidates =
+        String(a.fieldType) === 'select'
+          ? (a.options ?? []).map((o) => ({ key: String(o.id), label: o.name }))
+          : [
+              { key: '1', label: 'Ja' },
+              { key: '0', label: 'Nein' },
+            ];
+      const options = candidates
+        .filter((o) => c.has(o.key))
+        .map((o) => ({ ...o, count: c.get(o.key)! }));
+
+      sections.push({
+        id: `attr:${a.id}`,
+        title: selectedTypes.size > 1 ? `${a.name} (${t.name})` : a.name,
+        options,
+        attributeId: a.id,
+        typeId: t.id,
+      });
+    }
+  }
+  return sections;
 }
 
-/** Returns a new selection with the id added to or removed from the field. */
-export function toggleSelection(
-  selection: FilterSelection,
-  key: FilterKey,
-  id: number,
+/**
+ * Checks an entry against the selection. Types are combined with OR.
+ * Every attribute filter only applies to entries of its own type; values of
+ * the same attribute are combined with OR, different attributes with AND.
+ */
+export function matchesSelection(e: Summary, s: FilterSelection): boolean {
+  if (s.types.size > 0 && !s.types.has(e.plantType.id)) return false;
+  for (const [attributeId, f] of s.attributes) {
+    if (f.keys.size === 0 || f.typeId !== e.plantType.id) continue;
+    const v = (e.attributes ?? []).find((a) => a.attributeId === attributeId);
+    if (!v || !f.keys.has(valueKey(v))) return false;
+  }
+  return true;
+}
+
+/**
+ * Adds or removes a type. Attribute filters of types that are no longer
+ * selected are dropped, so no invisible filter stays active.
+ */
+export function toggleType(s: FilterSelection, typeId: number): FilterSelection {
+  const types = new Set(s.types);
+  if (types.has(typeId)) types.delete(typeId);
+  else types.add(typeId);
+
+  const attributes = new Map([...s.attributes].filter(([, f]) => types.has(f.typeId)));
+  return { types, attributes };
+}
+
+/** Adds or removes a value of an attribute filter. */
+export function toggleAttribute(
+  s: FilterSelection,
+  attributeId: number,
+  typeId: number,
+  key: string,
 ): FilterSelection {
-  const ids = new Set(selection[key]);
-  if (ids.has(id)) ids.delete(id);
-  else ids.add(id);
-  return { ...selection, [key]: ids };
+  const keys = new Set(s.attributes.get(attributeId)?.keys ?? []);
+  if (keys.has(key)) keys.delete(key);
+  else keys.add(key);
+
+  const attributes = new Map(s.attributes);
+  if (keys.size) attributes.set(attributeId, { typeId, keys });
+  else attributes.delete(attributeId);
+  return { ...s, attributes };
+}
+
+/** Selected keys of a section, for highlighting in the sidebar. */
+export function selectedKeys(s: FilterSelection, section: FilterSection): ReadonlySet<string> {
+  if (section.id === TYPE_SECTION) return new Set([...s.types].map(String));
+  return s.attributes.get(section.attributeId!)?.keys ?? new Set();
+}
+
+/** Active filters in sidebar order, e.g. "Art: Tomate" or "Farbe: Rot". */
+export function activeFilters(
+  s: FilterSelection,
+  sections: readonly FilterSection[],
+): ActiveFilter[] {
+  return sections.flatMap((section) => {
+    const keys = selectedKeys(s, section);
+    return section.options
+      .filter((o) => keys.has(o.key))
+      .map((o) => ({ sectionId: section.id, key: o.key, label: `${section.title}: ${o.label}` }));
+  });
 }

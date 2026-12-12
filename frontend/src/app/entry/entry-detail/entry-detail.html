@@ -68,19 +68,20 @@
 
       <!-- Details -->
       <div>
+        <!-- Type first, then all columns of the type in their order; empty ones show "–" -->
         <dl class="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white text-sm">
           <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Sorte</dt>
-            <dd class="text-right text-stone-900">{{ e.variety?.name ?? '–' }}</dd>
+            <dt class="text-stone-500">Art</dt>
+            <dd class="text-right font-medium text-stone-900">{{ e.plantType.name }}</dd>
           </div>
-          <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Gattung</dt>
-            <dd class="text-right text-stone-900">{{ e.genus?.name ?? '–' }}</dd>
-          </div>
-          <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Farbe</dt>
-            <dd class="text-right text-stone-900">{{ e.color?.name ?? '–' }}</dd>
-          </div>
+          @for (a of e.attributes ?? []; track a.attributeId) {
+            <div class="flex justify-between gap-4 px-4 py-3">
+              <dt class="text-stone-500">{{ a.name }}</dt>
+              <dd class="text-right text-stone-900">
+                {{ formatAttributeValue(a.fieldType, a.value) }}
+              </dd>
+            </div>
+          }
         </dl>
 
         @if (e.description) {

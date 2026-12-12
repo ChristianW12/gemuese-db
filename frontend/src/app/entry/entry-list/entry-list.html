@@ -54,25 +54,23 @@
       [class.hidden]="!filtersOpen()"
     >
       <app-entry-filter-sidebar
-        [options]="options()"
-        [selection]="selection()"
-        (toggle)="toggleFilter($event.key, $event.id)"
+        [sections]="sidebarSections()"
+        [hint]="sidebarHint()"
+        (toggle)="toggleFilter($event.sectionId, $event.key)"
       />
     </aside>
 
     <div class="min-w-0 flex-1">
       @if (activeFilters().length) {
         <div class="mb-5 flex flex-wrap items-center gap-2">
-          @for (f of activeFilters(); track f.key + f.id) {
+          @for (f of activeFilters(); track f.sectionId + ':' + f.key) {
             <button
               type="button"
-              (click)="toggleFilter(f.key, f.id)"
-              [attr.aria-label]="'Filter ' + labels[f.key] + ': ' + f.name + ' entfernen'"
+              (click)="toggleFilter(f.sectionId, f.key)"
+              [attr.aria-label]="'Filter ' + f.label + ' entfernen'"
               class="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs text-green-800 hover:bg-green-100"
             >
-              <span
-                ><span class="text-green-700">{{ labels[f.key] }}:</span> {{ f.name }}</span
-              >
+              <span>{{ f.label }}</span>
               <span aria-hidden="true" class="text-sm leading-none">&times;</span>
             </button>
           }
@@ -126,9 +124,7 @@
                 }
                 <div class="px-3 py-2.5">
                   <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
-                  <p class="mt-0.5 truncate text-xs text-stone-500">
-                    {{ joinNames(e.variety, e.genus, e.color) || ' ' }}
-                  </p>
+                  <p class="mt-0.5 truncate text-xs text-stone-500">{{ cardText(e) }}</p>
                 </div>
               </a>
             </li>

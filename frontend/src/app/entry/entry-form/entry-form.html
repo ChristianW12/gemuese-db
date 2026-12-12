@@ -27,30 +27,112 @@
           }
         </div>
 
-        <div class="grid gap-5 sm:grid-cols-3">
+        <div class="max-w-sm">
           <app-combobox
-            label="Sorte"
-            placeholder="Sorte suchen"
-            [items]="catalog().varieties ?? []"
-            [(value)]="variety"
-            (create)="createCatalogItem(Kind.KindVariety, $event)"
+            label="Obst-/Gemüse-Art"
+            placeholder="Art suchen"
+            [items]="typeItems()"
+            [(value)]="plantType"
+            (create)="createType($event)"
           />
-          <app-combobox
-            label="Gattung"
-            placeholder="Gattung suchen"
-            [items]="catalog().genera ?? []"
-            [(value)]="genus"
-            (create)="createCatalogItem(Kind.KindGenus, $event)"
-          />
-          <app-combobox
-            label="Farbe"
-            placeholder="Farbe suchen"
-            [items]="catalog().colors ?? []"
-            [(value)]="color"
-            (create)="createCatalogItem(Kind.KindColor, $event)"
-          />
+          @if (typeTouched() && typeMissing()) {
+            <p class="mt-1 text-sm text-red-700">Bitte eine Art wählen.</p>
+          }
         </div>
+        @if (typeChangeWarning(); as warning) {
+          <p
+            class="rounded-md border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
+          >
+            {{ warning }}
+          </p>
+        }
+      </section>
 
+      <!-- Columns of the chosen type -->
+      @if (plantType(); as type) {
+        <section class="space-y-5 rounded-lg border border-stone-200 bg-white p-6">
+          <h2 class="text-sm font-medium text-stone-700">Eigenschaften ({{ type.name }})</h2>
+
+          @if (attributes().length) {
+            <div class="grid gap-5 sm:grid-cols-2">
+              @for (a of attributes(); track a.id) {
+                @let fieldId = 'attr-' + a.id;
+                <div>
+                  @switch (a.fieldType) {
+                    @case (FieldType.FieldSelect) {
+                      <app-combobox
+                        [label]="a.name"
+                        [placeholder]="a.name + ' suchen'"
+                        [items]="a.options ?? []"
+                        [value]="values().options[a.id] ?? null"
+                        (valueChange)="setOption(a.id, $event)"
+                        (create)="createOption(a.id, $event)"
+                      />
+                    }
+                    @case (FieldType.FieldBoolean) {
+                      <label
+                        [for]="fieldId"
+                        class="mb-1 block text-sm font-medium text-stone-700"
+                        >{{ a.name }}</label
+                      >
+                      <!-- Three states, so "Nein" can be told apart from "not filled" -->
+                      <select
+                        [id]="fieldId"
+                        (change)="setText(a.id, $any($event.target).value)"
+                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                      >
+                        <option value="" [selected]="!values().text[a.id]">–</option>
+                        <option value="1" [selected]="values().text[a.id] === '1'">Ja</option>
+                        <option value="0" [selected]="values().text[a.id] === '0'">Nein</option>
+                      </select>
+                    }
+                    @default {
+                      <label
+                        [for]="fieldId"
+                        class="mb-1 block text-sm font-medium text-stone-700"
+                        >{{ a.name }}</label
+                      >
+                      <!-- Numbers use a text field: type="number" would report invalid input
+                           as empty, and the backend accepts both "12,5" and "12.5". -->
+                      <input
+                        [id]="fieldId"
+                        [type]="a.fieldType === FieldType.FieldDate ? 'date' : 'text'"
+                        [attr.inputmode]="a.fieldType === FieldType.FieldNumber ? 'decimal' : null"
+                        [attr.placeholder]="
+                          a.fieldType === FieldType.FieldNumber ? 'z. B. 12,5' : null
+                        "
+                        [attr.maxlength]="
+                          a.fieldType === FieldType.FieldText
+                            ? 1000
+                            : a.fieldType === FieldType.FieldNumber
+                              ? 50
+                              : null
+                        "
+                        [value]="values().text[a.id] ?? ''"
+                        (input)="setText(a.id, $any($event.target).value)"
+                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                      />
+                    }
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="text-sm text-stone-500">
+              Für „{{ type.name }}“ sind noch keine Spalten festgelegt. Du kannst sie unter
+              <a
+                routerLink="/schema"
+                [queryParams]="{ art: type.id }"
+                class="font-medium text-green-800 hover:underline"
+                >Arten &amp; Schema</a
+              >
+              anlegen. Ungespeicherte Eingaben in diesem Formular gehen dabei verloren.
+            </p>
+          }
+        </section>
+      }
+
+      <section class="rounded-lg border border-stone-200 bg-white p-6">
         <div>
           <label for="description" class="mb-1 block text-sm font-medium text-stone-700"
             >Beschreibung</label

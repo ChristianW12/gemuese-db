@@ -160,7 +160,8 @@ func TestMigrate004KeepsAllData(t *testing.T) {
 	}
 	seedVersion3(t, db)
 
-	if err := migrate(ctx, db, backupDir); err != nil {
+	// Stop at 004, later migrations have their own tests.
+	if err := migrateTo(ctx, db, backupDir, 4); err != nil {
 		t.Fatalf("migrate to 004: %v", err)
 	}
 
@@ -335,5 +336,30 @@ func TestBackupPrunesOldFiles(t *testing.T) {
 	files, _ := os.ReadDir(dir)
 	if len(files) != keepBackups+1 {
 		t.Errorf("got %d files, want %d backups plus notes.txt", len(files), keepBackups)
+	}
+}
+
+// Migration 005 adds the availability flag; existing entries start as available.
+func TestMigrate005AddsAvailable(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 4); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, "INSERT INTO plant_types (id, name) VALUES (1, 'Tomate')")
+	mustExec(t, db, `INSERT INTO entries (id, name, description, plant_type_id, created_at, updated_at)
+VALUES (1, 'Ochsenherz', '', 1, 't', 't')`)
+
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("migrate to 005: %v", err)
+	}
+
+	var available int
+	if err := db.QueryRow("SELECT available FROM entries WHERE id = 1").Scan(&available); err != nil || available != 1 {
+		t.Fatalf("existing entry: got available %d (%v), want 1", available, err)
+	}
+	// Only 0 and 1 are allowed.
+	if _, err := db.Exec("UPDATE entries SET available = 2 WHERE id = 1"); err == nil {
+		t.Error("available = 2 was accepted")
 	}
 }

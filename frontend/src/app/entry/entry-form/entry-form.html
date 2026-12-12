@@ -39,6 +39,17 @@
             <p class="mt-1 text-sm text-red-700">Bitte eine Art wählen.</p>
           }
         </div>
+        <label
+          class="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-stone-700"
+        >
+          <input
+            type="checkbox"
+            [checked]="available()"
+            (change)="available.set($any($event.target).checked)"
+            class="h-4 w-4 accent-green-700"
+          />
+          Verfügbar
+        </label>
         @if (typeChangeWarning(); as warning) {
           <p
             class="rounded-md border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"

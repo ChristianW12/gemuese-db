@@ -7,6 +7,7 @@ import {
   hasSelection,
   matchesSelection,
   searchText,
+  pruneSelection,
   toggleAttribute,
   toggleType,
   typeSection,
@@ -101,5 +102,16 @@ describe('entry-filter', () => {
     expect(searchText(testEntries[0])).toBe('Afra Kartoffel Rot festkochend lagert gut');
     // Ja/Nein values are left out of the search text.
     expect(searchText(testEntries[3])).toBe('Ochsenherz Tomate Rot');
+  });
+
+  it('drops kept filters whose type or value is no longer used', () => {
+    let s = toggleType(emptySelection(), 1);
+    s = toggleAttribute(s, 10, 1, '101'); // Gelb: still used
+    s = toggleAttribute(s, 10, 1, '999'); // a value nobody uses anymore
+    s = toggleType(s, 77); // a type without entries
+
+    const pruned = pruneSelection(s, testEntries, testTypes);
+    expect([...pruned.types]).toEqual([1]);
+    expect([...pruned.attributes.get(10)!.keys]).toEqual(['101']);
   });
 });

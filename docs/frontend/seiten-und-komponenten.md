@@ -42,20 +42,22 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - **Verknüpfung:** Arten untereinander ODER. Ein Spaltenfilter gilt nur für Einträge seiner eigenen Art. Werte derselben Spalte sind ODER-verknüpft, verschiedene Spalten UND. Beispiel: Tomate und Paprika gewählt, „Farbe (Tomate): Rot“ zeigt alle roten Tomaten und alle Paprika (`matchesSelection`).
 - Wird eine Art abgewählt, entfallen auch ihre Spaltenfilter (`toggleType`), damit kein unsichtbarer Filter aktiv bleibt.
 - Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Art und allen Attributwerten außer Ja/Nein** (`searchText`). Alles läuft im Frontend, das Backend ist nicht beteiligt.
-- Filter und Suche bleiben nur erhalten, solange die Seite geöffnet ist.
+- **Suche und Filter bleiben erhalten:** Suchbegriff, Seitenleisten-Auswahl und Slider-Stellung liegen im app-weiten Service `EntryListState`, nicht in der Seite. Öffnet man einen Eintrag und kehrt zurück, ist alles wieder angewendet. Gespeichert wird nichts: Beim Schließen der App ist alles zurückgesetzt. Nach dem Laden entfernt `pruneSelection` gemerkte Filter, deren Art oder Wert kein Eintrag mehr nutzt, damit kein unsichtbarer Filter Einträge versteckt.
 
 ### Bedienelemente & Zustände
 | Element / Zustand | Aktion & Verhalten |
 |---|---|
 | **Trefferzahl** neben der Überschrift | Zeigt die Gesamtzahl (`1.115`) bzw. bei aktiver Suche oder Filtern `42 von 1.115`. |
+| **Slider „Verfügbarkeit“** | Links neben der Suche: ein Feld mit der aktuellen Stufe und daneben der Slider (`StepSlider`). Er hat eine runde Schiene, die bis zum weißen Daumen grün gefüllt ist, und Punkte an den drei Stufen. Von links nach rechts: „Nicht verfügbar“ (nur nicht verfügbare Einträge), „Verfügbar“ (nur verfügbare) und „Alle“ (Standard). Der Daumen lässt sich ziehen, ein Klick auf die Schiene springt zur Stufe, und die Pfeiltasten wechseln sie. Der Slider wirkt zusätzlich zu Seitenleiste und Suche (UND) und wird von „Filter zurücksetzen“ auf „Alle“ gestellt (`matchesAvailability`). |
 | **Suchfeld „Suchen“** | Erscheint oben rechts, sobald mindestens ein Eintrag existiert. Jede Eingabe aktualisiert `query` sofort ohne Speicher- oder Suchbutton. |
 | **Button „Filter“** | Nur unterhalb `lg` sichtbar. Blendet die Seitenleiste ein oder aus und zeigt die Zahl aktiver Filter. |
 | **Seitenleiste: Abschnitte („Art“, danach die Spalten der gewählten Arten)** | Per Klick auf den Kopf ein-/ausklappbar; der Kopf zeigt die Zahl der gewählten Werte. Jede Liste hat höchstens `max-h-52` und scrollt darüber. Ab mehr als 10 Werten erscheint ein Feld „Filtern“, das die Liste per Fuzzy-Suche eingrenzt. |
 | **Seitenleiste: Wert mit Checkbox** | Klick fügt den Wert hinzu (grün hinterlegt), erneuter Klick entfernt ihn. Rechts steht die Anzahl der Einträge mit diesem Wert. |
-| **Filter-Chips** (z. B. „Art: Tomate ×“, „Farbe: Rot ×“) | Erscheinen über dem Raster, sobald ein Filter aktiv ist. Klick entfernt genau diesen Filter; ein Art-Chip entfernt auch die Spaltenfilter dieser Art. |
-| **Button „Filter zurücksetzen“** | Neben den Chips und im Leerzustand. Leert alle Filter, die Suche bleibt. |
+| **Filter-Chips** (z. B. „Art: Tomate ×“, „Farbe: Rot ×“) | Erscheinen in der Kopfzeile zwischen Überschrift und Slider, sobald ein Filter aktiv ist (`ActiveFilterChips`). Klick entfernt genau diesen Filter; ein Art-Chip entfernt auch die Spaltenfilter dieser Art. Die Chips bleiben auf einer Zeile, damit das Raster beim Filtern nicht verrutscht. |
+| **Button „Alle Filter (N)“** | Erscheint am Ende der Chips, sobald nicht mehr alle in die Zeile passen (gemessen nach jeder Änderung und bei jeder Größenänderung des Fensters). Öffnet ein schwebendes Fenster „Angewendete Filter“ mit allen Filtern, jeder mit eigenem ×. Schließt per Klick daneben, mit `Escape` oder sobald wieder alle Chips passen. |
+| **Button „Filter zurücksetzen“** | Links vom Verfügbarkeits-Feld (vor Feld und Slider), nur sichtbar, solange ein Filter aktiv ist (Seitenleiste oder Slider). Leert alle Filter und stellt den Slider auf „Alle“, die Suche bleibt. Zusätzlich im Leerzustand. |
 | **Button „Ersten Eintrag anlegen“** | Erscheint nur im Leerzustand (wenn `all()` leer ist) und navigiert zu `#/eintraege/neu`. |
-| **Eintragskarte** | Zeigt Cover-Bild (`e.coverUrl`, Lazy-Loading) bzw. den Platzhalter „Kein Bild“, darunter Name sowie Art und die Werte der Auswahl-Spalten, z. B. `Tomate · Rot · Solanum` (`cardText`). Ein Klick auf die Karte führt zu `#/eintraege/:id`. |
+| **Eintragskarte** | Zeigt Cover-Bild (`e.coverUrl`, Lazy-Loading) bzw. den Platzhalter „Kein Bild“, darunter Name sowie Art und die Werte der Auswahl-Spalten, z. B. `Tomate · Rot · Solanum` (`cardText`). Rechts neben dem Text steht ein grüner Haken (verfügbar) oder ein rotes Kreuz (nicht verfügbar), die Komponente `AvailabilityIcon`. Ein Klick auf die Karte führt zu `#/eintraege/:id`. |
 | **Hinweis „Keine Einträge für die gewählten Filter gefunden.“** | Erscheint, wenn Filter aktiv sind und nichts passt, mit Button „Filter zurücksetzen“. |
 | **Hinweis „Keine Treffer für …“** | Erscheint, wenn ohne Filter nur die Suche keinen Treffer liefert. |
 
@@ -83,6 +85,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 |---|---|
 | **Textfeld „Name“** | Pflichtfeld (max. 200 Zeichen). Verlässt man das Feld leer (`blur`), setzt `nameTouched` auf `true` und blendet unter dem Feld „Bitte einen Namen eingeben.“ ein. |
 | **Combobox „Obst-/Gemüse-Art“** | Pflichtfeld. Durchsucht alle Arten. „… neu anlegen“ ruft `createType(name)` → `SchemaService.createType(...)` auf und wählt die neue Art direkt aus. Wird ohne Art gespeichert, erscheint „Bitte eine Art wählen.“ |
+| **Checkbox „Verfügbar“** | Unter der Art. Neue Einträge starten als verfügbar. Der Wert gehört zum `Input` (`available`). |
 | **Abschnitt „Eigenschaften (‹Art›)“** | Erscheint, sobald eine Art gewählt ist, mit einem Feld je Spalte. Hat die Art noch keine Spalten, steht dort ein Link auf „Arten & Schema“, der direkt diese Art öffnet (`#/schema?art=<id>`), mit dem Hinweis, dass ungespeicherte Eingaben dabei verloren gehen. |
 | ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. |
 | ↳ **Ja/Nein-Spalte** | Auswahlfeld mit drei Zuständen „–“, „Ja“, „Nein“, damit „Nein“ von „nicht ausgefüllt“ unterscheidbar bleibt. |
@@ -105,7 +108,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### Funktionsweise & interne Logik
 - Lädt beim Start den Eintrag über `EntryService.get(Number(id()))`.
-- **Eigenschaften:** Die Liste rechts zeigt zuerst die **Art** und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen und Datum werden deutsch formatiert (`formatAttributeValue`).
+- **Eigenschaften:** Die Liste rechts zeigt zuerst die **Art** und die **Verfügbarkeit** (Haken bzw. Kreuz mit „Ja“ / „Nein“) und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen und Datum werden deutsch formatiert (`formatAttributeValue`).
 - **Bildauswahl (`selectedImage`):** Das Backend liefert das Cover-Foto an erster Position von `e.images`. Solange `selectedImageId` noch `null` ist, zeigt `selectedImage` automatisch `imgs[0]` (das Cover) groß an; klickt der Nutzer auf ein Thumbnail, wechselt `selectedImageId` auf dessen ID.
 
 ### Bedienelemente

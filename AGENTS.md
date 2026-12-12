@@ -75,6 +75,7 @@ gemuese-db/
 
 - Einträge anlegen, anzeigen, bearbeiten und löschen funktioniert, inklusive Bildern per Drag and Drop und Cover-Foto.
 - Dynamisches Schema: Auf der Seite „Arten & Schema“ (`#/schema`) werden Arten sowie deren Spalten und Auswahlwerte gepflegt. Formular, Detailansicht und Filter-Seitenleiste richten sich danach.
+- Jeder Eintrag hat eine Verfügbarkeit (Haken/Kreuz auf der Karte). Die Startansicht lässt sich per Slider nach „Nicht verfügbar“, „Verfügbar“ oder „Alle“ filtern.
 - Daten liegen in SQLite (`modernc.org/sqlite`), Bilder als Kopien in `%LOCALAPPDATA%\gemuese-db\images`.
 - Vor jeder Migration legt die App ein Backup der Datenbank in `%LOCALAPPDATA%\gemuese-db\backups` an (die zehn neuesten bleiben).
 

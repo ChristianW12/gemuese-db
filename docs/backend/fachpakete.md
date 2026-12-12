@@ -60,6 +60,7 @@ Speichert Bilder als Dateikopien im lokalen Bilderordner und verwaltet deren Met
 Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attribute_values`) und koordiniert beim Speichern und Löschen die Verknüpfung mit `image.Repository` und `image.Storage`.
 
 - **Modelle:** `Entry` und `Summary` enthalten `PlantType` (`{ id, name }`) und `Attributes []AttributeValue`. Bei `Entry` sind das **alle** Spalten der Art in `sort_order`, auch leere (für Formular und Detailansicht). Bei `Summary` sind es nur die ausgefüllten Spalten (für Karten, Suche und Filter). `AttributeValue.Value` enthält bei Auswahl-Spalten den Namen des Auswahlwerts, `OptionID` dessen ID.
+- **Verfügbarkeit:** `Entry`, `Summary` und `Input` haben das Feld `Available` (Wahrheitswert). Das Formular sendet es immer mit, der Importer setzt es auf `true`.
 - **Eingabe:** `Input` enthält `PlantTypeID` (Pflicht) und `Values []ValueInput` (`{ attributeId, value, optionId }`).
 - **Validierung:** `Name` wird getrimmt, ist Pflicht und maximal **200 Zeichen** lang. `Description` ist optional und maximal **25.000 Zeichen** lang. Die Art muss existieren, und jede Spalte muss zu genau dieser Art gehören. Die Werte werden je Feldtyp geprüft:
   - `text`: höchstens 1.000 Zeichen

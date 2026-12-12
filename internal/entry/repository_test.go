@@ -381,3 +381,40 @@ func TestListShowsTypeAttributesCoverAndCount(t *testing.T) {
 		t.Errorf("summary attributes: %+v", a)
 	}
 }
+
+func TestAvailabilityIsStoredAndListed(t *testing.T) {
+	f := newFixture(t)
+	tomato := f.newType(t, "Tomate")
+
+	// A new entry is only available when the input says so.
+	yes, err := f.svc.Create(f.ctx, Input{Name: "Ochsenherz", PlantTypeID: tomato.ID, Available: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	no, err := f.svc.Create(f.ctx, Input{Name: "Roma", PlantTypeID: tomato.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !yes.Available || no.Available {
+		t.Fatalf("got available %v and %v, want true and false", yes.Available, no.Available)
+	}
+
+	// The list carries the flag for the card icon.
+	list, err := f.svc.List(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, s := range list {
+		got[s.Name] = s.Available
+	}
+	if !got["Ochsenherz"] || got["Roma"] {
+		t.Errorf("list availability: %v", got)
+	}
+
+	// An update can switch it.
+	no, err = f.svc.Update(f.ctx, no.ID, Input{Name: "Roma", PlantTypeID: tomato.ID, Available: true})
+	if err != nil || !no.Available {
+		t.Fatalf("after update: available %v (%v), want true", no.Available, err)
+	}
+}

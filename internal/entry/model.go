@@ -30,6 +30,7 @@ type Entry struct {
 	Name        string       `json:"name"`
 	Description string       `json:"description"`
 	PlantType   PlantTypeRef `json:"plantType"`
+	Available   bool         `json:"available"` // whether the entry is currently available
 	// All attributes of the type in sort order, also the empty ones.
 	Attributes []AttributeValue `json:"attributes"`
 	Images     []image.Image    `json:"images"` // cover first
@@ -42,6 +43,7 @@ type Summary struct {
 	ID        int64        `json:"id"`
 	Name      string       `json:"name"`
 	PlantType PlantTypeRef `json:"plantType"`
+	Available bool         `json:"available"`
 	// Only the filled attributes, in sort order.
 	Attributes []AttributeValue `json:"attributes"`
 	CoverURL   string           `json:"coverUrl"` // empty when the entry has no images
@@ -62,6 +64,7 @@ type Input struct {
 	Name         string       `json:"name"`
 	Description  string       `json:"description"`
 	PlantTypeID  int64        `json:"plantTypeId"` // required
+	Available    bool         `json:"available"`
 	Values       []ValueInput `json:"values"`
 	ImageIDs     []int64      `json:"imageIds"`     // all images the entry should have afterwards
 	CoverImageID *int64       `json:"coverImageId"` // must be one of ImageIDs; nil = first image

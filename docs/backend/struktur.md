@@ -21,7 +21,8 @@ gemuese-db/
     │       ├── 001_catalog.sql
     │       ├── 002_entries.sql
     │       ├── 003_images.sql
-    │       └── 004_dynamic_schema.sql
+    │       ├── 004_dynamic_schema.sql
+    │       └── 005_entry_available.sql
     ├── schema/              # Arten, ihre Spalten und Auswahlwerte
     │   ├── model.go
     │   ├── repository.go

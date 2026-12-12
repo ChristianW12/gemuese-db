@@ -34,6 +34,22 @@ export interface FilterSelection {
   attributes: ReadonlyMap<number, AttributeFilter>;
 }
 
+/** Availability filter: only unavailable entries, only available ones, or all. */
+export type Availability = 'unavailable' | 'available' | 'all';
+
+/** The three positions of the availability slider, from left to right. */
+export const AVAILABILITY_STEPS: readonly { value: Availability; label: string }[] = [
+  { value: 'unavailable', label: 'Nicht verfügbar' },
+  { value: 'available', label: 'Verfügbar' },
+  { value: 'all', label: 'Alle' },
+];
+
+/** Checks an entry against the availability slider. */
+export function matchesAvailability(e: Summary, availability: Availability): boolean {
+  if (availability === 'all') return true;
+  return availability === 'available' ? e.available : !e.available;
+}
+
 /** A single active filter, shown as a removable chip. */
 export interface ActiveFilter {
   sectionId: string;
@@ -166,6 +182,29 @@ export function toggleType(s: FilterSelection, typeId: number): FilterSelection 
 
   const attributes = new Map([...s.attributes].filter(([, f]) => types.has(f.typeId)));
   return { types, attributes };
+}
+
+/**
+ * Drops selected types and values that no entry uses anymore, e.g. after an
+ * entry was changed while the list kept its filters. Otherwise such a filter
+ * would hide entries without showing a chip for it.
+ */
+export function pruneSelection(
+  s: FilterSelection,
+  entries: readonly Summary[],
+  types: readonly PlantType[],
+): FilterSelection {
+  const typeKeys = new Set(typeSection(entries).options.map((o) => o.key));
+  const keptTypes = new Set([...s.types].filter((id) => typeKeys.has(String(id))));
+
+  const attributes = new Map<number, AttributeFilter>();
+  for (const section of attributeSections(entries, types, keptTypes)) {
+    const f = s.attributes.get(section.attributeId!);
+    if (!f || f.typeId !== section.typeId) continue;
+    const keys = new Set(section.options.map((o) => o.key).filter((k) => f.keys.has(k)));
+    if (keys.size) attributes.set(section.attributeId!, { typeId: f.typeId, keys });
+  }
+  return { types: keptTypes, attributes };
 }
 
 /** Adds or removes a value of an attribute filter. */

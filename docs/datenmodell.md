@@ -115,6 +115,7 @@ Enthält nur die Angaben, die jeder Eintrag unabhängig von der Art hat.
 | `name` | TEXT, Pflicht | Name (max. 200 Zeichen) |
 | `description` | TEXT, Standard `''` | Beschreibung (max. 25.000 Zeichen) |
 | `plant_type_id` | INTEGER, Pflicht, → `plant_types.id` | Art des Eintrags |
+| `available` | INTEGER, Pflicht, Standard `1` | Ob das Obst oder Gemüse verfügbar ist (`1`) oder nicht (`0`), abgesichert durch `CHECK (available IN (0, 1))` |
 | `created_at` | TEXT (ISO 8601) | Zeitpunkt der Anlage |
 | `updated_at` | TEXT (ISO 8601) | Zeitpunkt der letzten Änderung |
 
@@ -171,6 +172,10 @@ Bis Version 003 hatte jeder Eintrag die festen Spalten Sorte, Gattung und Farbe.
 **Wichtig:** `entries` wird dabei nicht gelöscht und neu angelegt. Die Fremdschlüsselprüfung ist aktiv, und `images.entry_id` hat `ON DELETE CASCADE`: `DROP TABLE entries` würde alle Bildzeilen löschen. Beim nächsten Start würde `image.CleanupUnassigned` dann auch die Bilddateien entfernen. Die Spalten werden stattdessen per `ALTER TABLE … ADD COLUMN` und `… DROP COLUMN` geändert.
 
 Mit dem echten Bestand getestet: 1.115 Einträge und 904 Bilder blieben vollständig erhalten, ebenso alle 503 Farb- und 120 Gattungswerte. Daraus entstanden 23 Arten, 12 Spalten und 101 Auswahlwerte.
+
+## Migration 005: Verfügbarkeit
+
+`005_entry_available.sql` ergänzt `entries` per `ALTER TABLE … ADD COLUMN` um `available`. Das Feld hat jeder Eintrag, unabhängig von seiner Art, und ist deshalb eine feste Spalte und kein dynamisches Attribut. Bestehende Einträge stehen danach auf „verfügbar“. Die Migration läuft wie alle anderen mit automatischem Backup davor.
 
 ## Sicherungen
 

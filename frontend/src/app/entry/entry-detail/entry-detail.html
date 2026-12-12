@@ -74,6 +74,13 @@
             <dt class="text-stone-500">Art</dt>
             <dd class="text-right font-medium text-stone-900">{{ e.plantType.name }}</dd>
           </div>
+          <div class="flex items-center justify-between gap-4 px-4 py-3">
+            <dt class="text-stone-500">Verfügbar</dt>
+            <dd class="flex items-center gap-2 text-right text-stone-900">
+              <app-availability-icon [available]="e.available" />
+              {{ e.available ? 'Ja' : 'Nein' }}
+            </dd>
+          </div>
           @for (a of e.attributes ?? []; track a.attributeId) {
             <div class="flex justify-between gap-4 px-4 py-3">
               <dt class="text-stone-500">{{ a.name }}</dt>

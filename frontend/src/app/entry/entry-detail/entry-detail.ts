@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { AvailabilityIcon } from '../../shared/availability-icon/availability-icon';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { errorMessage } from '../../shared/errors';
 import { formatAttributeValue, formatDate } from '../../shared/format';
@@ -8,7 +9,7 @@ import { Entry, EntryService } from '../entry.service';
 /** Shows one entry with all images and details. */
 @Component({
   selector: 'app-entry-detail',
-  imports: [RouterLink, ConfirmDialog],
+  imports: [RouterLink, ConfirmDialog, AvailabilityIcon],
   templateUrl: './entry-detail.html',
 })
 export class EntryDetail implements OnInit {

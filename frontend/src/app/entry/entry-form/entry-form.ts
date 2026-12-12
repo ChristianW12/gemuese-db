@@ -48,6 +48,8 @@ export class EntryForm implements OnInit {
   protected readonly name = signal('');
   protected readonly description = signal('');
   protected readonly plantType = signal<ComboboxItem | null>(null);
+  /** Whether the entry is currently available; new entries start as available. */
+  protected readonly available = signal(true);
   protected readonly values = signal<FormValues>(emptyFormValues());
   protected readonly imageList = signal<Image[]>([]);
   protected readonly coverId = signal<number | null>(null);
@@ -100,6 +102,7 @@ export class EntryForm implements OnInit {
         this.name.set(e.name);
         this.description.set(e.description);
         this.plantType.set({ id: e.plantType.id, name: e.plantType.name });
+        this.available.set(e.available);
         this.values.set(valuesFromEntry(e));
         this.original.set({ ...e.plantType, hasValues: hasFilledValues(e) });
         this.imageList.set(e.images ?? []);
@@ -183,6 +186,7 @@ export class EntryForm implements OnInit {
       name: this.name(),
       description: this.description(),
       plantTypeId: type.id,
+      available: this.available(),
       values: toValueInputs(this.attributes(), this.values()),
       imageIds: this.imageList().map((img) => img.id),
       coverImageId: this.coverId(),

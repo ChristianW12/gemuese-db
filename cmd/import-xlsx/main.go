@@ -282,6 +282,7 @@ func importXLSX(
 			Name:        name,
 			Description: description,
 			PlantTypeID: typeID,
+			Available:   true, // imported entries start as available
 			Values:      attrValues,
 			ImageIDs:    imageIDs,
 		})

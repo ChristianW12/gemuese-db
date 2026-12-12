@@ -22,7 +22,9 @@ frontend/
     ├── entry/
     │   ├── entry.service.ts          # Angular-Service für Einträge
     │   ├── entry-list/               # Seite „Alle Einträge“ (Kartenraster, Suche, Filter)
+    │   │   ├── entry-list-state.ts   # App-weiter Zustand von Suche und Filtern (bleibt beim Seitenwechsel)
     │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Art → Eigenschaften, ODER/UND-Abgleich)
+    │   │   ├── active-filter-chips/  # Komponente: aktive Filter als Chips, bei Überlauf schwebendes Fenster
     │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste mit beliebigen Abschnitten
     │   ├── entry-detail/             # Seite „Detailansicht“
     │   └── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
@@ -35,8 +37,10 @@ frontend/
     │   ├── image.service.ts          # Angular-Service für Bildimport, Dateidialog & File-Drop-Event
     │   └── image-drop-zone/          # Komponente: Drag-and-Drop-Fläche + Dateiauswahl-Button
     └── shared/
+        ├── availability-icon/        # Grüner Haken bzw. rotes Kreuz für „verfügbar“
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
+        ├── step-slider/              # Slider mit festen Stufen (runde Schiene, Punkte an den Stufen)
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
         ├── format.ts                 # Datums-, Zahlen- und Textformatierung
         └── errors.ts                 # Fehlertext-Extraktion aus Backend-Fehlern

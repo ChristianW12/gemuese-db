@@ -1,32 +1,67 @@
-<div class="flex flex-wrap items-center justify-between gap-4">
-  <h1 class="flex items-baseline gap-3 text-xl font-semibold text-stone-900">
+<!-- Header row: title, active filters and controls share one line, so selecting
+     a filter does not push the cards down -->
+<div class="flex flex-wrap items-center gap-4 lg:flex-nowrap">
+  <h1 class="flex shrink-0 items-baseline gap-3 text-xl font-semibold text-stone-900">
     Alle Einträge
     @if (all().length) {
       <span class="text-sm font-normal text-stone-500 tabular-nums">{{ countLabel() }}</span>
     }
   </h1>
+  <!-- Active filters on one line; when they do not fit, a button opens all of them -->
+  <app-active-filter-chips
+    [filters]="activeFilters()"
+    (remove)="toggleFilter($event.sectionId, $event.key)"
+  />
   @if (all().length) {
-    <div class="flex items-center gap-2">
-      <!-- On narrow windows the sidebar is hidden behind this button -->
-      <button
-        type="button"
-        (click)="filtersOpen.set(!filtersOpen())"
-        [attr.aria-expanded]="filtersOpen()"
-        class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 lg:hidden"
-      >
-        Filter
-        @if (activeFilters().length) {
-          <span class="ml-1 text-green-800 tabular-nums">({{ activeFilters().length }})</span>
-        }
-      </button>
-      <input
-        type="search"
-        aria-label="Einträge durchsuchen"
-        placeholder="Suchen"
-        [value]="query()"
-        (input)="query.set($any($event.target).value)"
-        class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-      />
+    <div class="flex shrink-0 flex-wrap items-center gap-4">
+      <!-- Reset sits left of the availability field and only appears while a filter is active -->
+      @if (anyFilter()) {
+        <button
+          type="button"
+          (click)="resetFilters()"
+          class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+        >
+          Filter zurücksetzen
+        </button>
+      }
+      <!-- Availability: a field with the current position and the slider next to it -->
+      <div class="flex items-center gap-3">
+        <span
+          aria-live="polite"
+          class="w-36 rounded-md border border-stone-300 bg-white px-3 py-2 text-center text-sm font-medium text-stone-900"
+          >{{ availabilitySteps[availabilityIndex()].label }}</span
+        >
+        <app-step-slider
+          class="w-32"
+          label="Verfügbarkeit"
+          [valueText]="availabilitySteps[availabilityIndex()].label"
+          [stopCount]="availabilitySteps.length"
+          [index]="availabilityIndex()"
+          (indexChange)="setAvailability($event)"
+        />
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- On narrow windows the sidebar is hidden behind this button -->
+        <button
+          type="button"
+          (click)="filtersOpen.set(!filtersOpen())"
+          [attr.aria-expanded]="filtersOpen()"
+          class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 lg:hidden"
+        >
+          Filter
+          @if (activeFilters().length) {
+            <span class="ml-1 text-green-800 tabular-nums">({{ activeFilters().length }})</span>
+          }
+        </button>
+        <input
+          type="search"
+          aria-label="Einträge durchsuchen"
+          placeholder="Suchen"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+          class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+        />
+      </div>
     </div>
   }
 </div>
@@ -61,31 +96,8 @@
     </aside>
 
     <div class="min-w-0 flex-1">
-      @if (activeFilters().length) {
-        <div class="mb-5 flex flex-wrap items-center gap-2">
-          @for (f of activeFilters(); track f.sectionId + ':' + f.key) {
-            <button
-              type="button"
-              (click)="toggleFilter(f.sectionId, f.key)"
-              [attr.aria-label]="'Filter ' + f.label + ' entfernen'"
-              class="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs text-green-800 hover:bg-green-100"
-            >
-              <span>{{ f.label }}</span>
-              <span aria-hidden="true" class="text-sm leading-none">&times;</span>
-            </button>
-          }
-          <button
-            type="button"
-            (click)="resetFilters()"
-            class="rounded-md px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-900"
-          >
-            Filter zurücksetzen
-          </button>
-        </div>
-      }
-
       @if (!filtered().length) {
-        @if (hasFilters()) {
+        @if (anyFilter()) {
           <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
             <p class="text-sm text-stone-600">Keine Einträge für die gewählten Filter gefunden.</p>
             <button
@@ -122,9 +134,12 @@
                     Kein Bild
                   </div>
                 }
-                <div class="px-3 py-2.5">
-                  <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
-                  <p class="mt-0.5 truncate text-xs text-stone-500">{{ cardText(e) }}</p>
+                <div class="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
+                    <p class="mt-0.5 truncate text-xs text-stone-500">{{ cardText(e) }}</p>
+                  </div>
+                  <app-availability-icon [available]="e.available" class="shrink-0" />
                 </div>
               </a>
             </li>

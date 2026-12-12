@@ -20,6 +20,7 @@ function entry(attributes: Entry['attributes']): Entry {
     name: 'Ochsenherz',
     description: '',
     plantType: { id: 1, name: 'Tomate' },
+    available: true,
     attributes,
     images: [],
     createdAt: '',

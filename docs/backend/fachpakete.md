@@ -49,7 +49,7 @@ Speichert Bilder als Dateikopien im lokalen Bilderordner und verwaltet deren Met
 
 Verwaltet die Haupteinträge (`entries`) und koordiniert beim Speichern und Löschen die Verknüpfung mit `image.Repository` und `image.Storage`.
 
-- **Validierung:** `Name` wird getrimmt, ist Pflicht und maximal **100 Zeichen** lang. `Description` ist optional und maximal **10.000 Zeichen** lang.
+- **Validierung:** `Name` wird getrimmt, ist Pflicht und maximal **200 Zeichen** lang. `Description` ist optional und maximal **25.000 Zeichen** lang.
 - **Cover-Regel:** Hat ein Eintrag Bilder, wird entweder das gewünschte `CoverImageID` als Cover markiert oder — falls keines gesetzt bzw. nicht in `ImageIDs` enthalten ist — automatisch das erste Bild der Liste.
 
 ### Exportierte Service-Methoden (`entry.Service`)

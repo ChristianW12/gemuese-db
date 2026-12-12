@@ -14,7 +14,7 @@
           <input
             id="name"
             type="text"
-            maxlength="100"
+            maxlength="200"
             [value]="name()"
             (input)="name.set($any($event.target).value)"
             (blur)="nameTouched.set(true)"

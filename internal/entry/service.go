@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	maxNameLength        = 100
-	maxDescriptionLength = 10000
+	maxNameLength        = 200
+	maxDescriptionLength = 25000
 )
 
 // Service is the API the frontend uses for entries.

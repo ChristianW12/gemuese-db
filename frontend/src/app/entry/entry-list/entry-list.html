@@ -1,14 +1,33 @@
 <div class="flex flex-wrap items-center justify-between gap-4">
-  <h1 class="text-xl font-semibold text-stone-900">Alle Einträge</h1>
+  <h1 class="flex items-baseline gap-3 text-xl font-semibold text-stone-900">
+    Alle Einträge
+    @if (all().length) {
+      <span class="text-sm font-normal text-stone-500 tabular-nums">{{ countLabel() }}</span>
+    }
+  </h1>
   @if (all().length) {
-    <input
-      type="search"
-      aria-label="Einträge durchsuchen"
-      placeholder="Suchen"
-      [value]="query()"
-      (input)="query.set($any($event.target).value)"
-      class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-    />
+    <div class="flex items-center gap-2">
+      <!-- On narrow windows the sidebar is hidden behind this button -->
+      <button
+        type="button"
+        (click)="filtersOpen.set(!filtersOpen())"
+        [attr.aria-expanded]="filtersOpen()"
+        class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 lg:hidden"
+      >
+        Filter
+        @if (activeFilters().length) {
+          <span class="ml-1 text-green-800 tabular-nums">({{ activeFilters().length }})</span>
+        }
+      </button>
+      <input
+        type="search"
+        aria-label="Einträge durchsuchen"
+        placeholder="Suchen"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+        class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+      />
+    </div>
   }
 </div>
 
@@ -26,38 +45,96 @@
       Ersten Eintrag anlegen
     </a>
   </div>
-} @else if (!filtered().length) {
-  <p class="mt-6 text-sm text-stone-500">Keine Treffer für „{{ query() }}“.</p>
 } @else {
-  <ul class="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-    @for (e of filtered(); track e.id) {
-      <li>
-        <a
-          [routerLink]="['/eintraege', e.id]"
-          class="block overflow-hidden rounded-lg border border-stone-200 bg-white hover:border-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
-        >
-          @if (e.coverUrl) {
-            <img
-              [src]="e.coverUrl"
-              alt=""
-              loading="lazy"
-              class="aspect-[4/3] w-full bg-stone-100 object-cover"
-            />
-          } @else {
-            <div
-              class="flex aspect-[4/3] w-full items-center justify-center bg-stone-100 text-xs text-stone-400"
+  <div class="mt-6 lg:flex lg:items-start lg:gap-8">
+    <!-- Filter sidebar: always visible and sticky from lg, toggleable below -->
+    <aside
+      aria-label="Filter"
+      class="mb-6 w-full shrink-0 lg:sticky lg:top-20 lg:mb-0 lg:block lg:max-h-[calc(100vh-6rem)] lg:w-64 lg:overflow-y-auto"
+      [class.hidden]="!filtersOpen()"
+    >
+      <app-entry-filter-sidebar
+        [options]="options()"
+        [selection]="selection()"
+        (toggle)="toggleFilter($event.key, $event.id)"
+      />
+    </aside>
+
+    <div class="min-w-0 flex-1">
+      @if (activeFilters().length) {
+        <div class="mb-5 flex flex-wrap items-center gap-2">
+          @for (f of activeFilters(); track f.key + f.id) {
+            <button
+              type="button"
+              (click)="toggleFilter(f.key, f.id)"
+              [attr.aria-label]="'Filter ' + labels[f.key] + ': ' + f.name + ' entfernen'"
+              class="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs text-green-800 hover:bg-green-100"
             >
-              Kein Bild
-            </div>
+              <span
+                ><span class="text-green-700">{{ labels[f.key] }}:</span> {{ f.name }}</span
+              >
+              <span aria-hidden="true" class="text-sm leading-none">&times;</span>
+            </button>
           }
-          <div class="px-3 py-2.5">
-            <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
-            <p class="mt-0.5 truncate text-xs text-stone-500">
-              {{ joinNames(e.variety, e.genus, e.color) || ' ' }}
-            </p>
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="rounded-md px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+          >
+            Filter zurücksetzen
+          </button>
+        </div>
+      }
+
+      @if (!filtered().length) {
+        @if (hasFilters()) {
+          <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
+            <p class="text-sm text-stone-600">Keine Einträge für die gewählten Filter gefunden.</p>
+            <button
+              type="button"
+              (click)="resetFilters()"
+              class="mt-4 rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Filter zurücksetzen
+            </button>
           </div>
-        </a>
-      </li>
-    }
-  </ul>
+        } @else {
+          <p class="text-sm text-stone-500">Keine Treffer für „{{ query() }}“.</p>
+        }
+      } @else {
+        <!-- auto-fill: as many 200px+ columns as fit next to the sidebar -->
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-5">
+          @for (e of filtered(); track e.id) {
+            <li>
+              <a
+                [routerLink]="['/eintraege', e.id]"
+                class="block overflow-hidden rounded-lg border border-stone-200 bg-white hover:border-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+              >
+                @if (e.coverUrl) {
+                  <img
+                    [src]="e.coverUrl"
+                    alt=""
+                    loading="lazy"
+                    class="aspect-[4/3] w-full bg-stone-100 object-cover"
+                  />
+                } @else {
+                  <div
+                    class="flex aspect-[4/3] w-full items-center justify-center bg-stone-100 text-xs text-stone-400"
+                  >
+                    Kein Bild
+                  </div>
+                }
+                <div class="px-3 py-2.5">
+                  <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
+                  <p class="mt-0.5 truncate text-xs text-stone-500">
+                    {{ joinNames(e.variety, e.genus, e.color) || ' ' }}
+                  </p>
+                </div>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </div>
 }

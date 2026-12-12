@@ -5,6 +5,11 @@ export function formatDate(iso: string): string {
   return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/** Formats a number with German thousands separators, e.g. "1.115". */
+export function formatNumber(n: number): string {
+  return n.toLocaleString('de-DE');
+}
+
 /** Joins the names of the set lookup values with " · ", skipping empty ones. */
 export function joinNames(...items: ({ name: string } | null | undefined)[]): string {
   return items

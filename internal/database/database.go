@@ -22,20 +22,27 @@ type DBTX interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// BackupDirName is the folder next to the database file that holds the
+// automatic backups created before migrations.
+const BackupDirName = "backups"
+
 // Open opens the database file at path and applies all pending migrations.
+// Before a migration changes an existing database, a backup is written to
+// the folder BackupDirName next to the database file.
 func Open(path string) (*sql.DB, error) {
 	// The driver expects forward slashes in the file URI, also on Windows.
 	dsn := "file:" + filepath.ToSlash(path) + "?" + pragmas()
-	return open(dsn)
+	return open(dsn, filepath.Join(filepath.Dir(path), BackupDirName))
 }
 
 // OpenInMemory opens an empty in-memory database with all migrations applied.
 // It is used by tests.
 func OpenInMemory() (*sql.DB, error) {
-	return open("file::memory:?" + pragmas())
+	return open("file::memory:?"+pragmas(), "")
 }
 
-func open(dsn string) (*sql.DB, error) {
+// open connects to dsn and migrates. backupDir is empty for in-memory databases.
+func open(dsn, backupDir string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -46,7 +53,7 @@ func open(dsn string) (*sql.DB, error) {
 	// because every new connection to :memory: would be a separate database.
 	db.SetMaxOpenConns(1)
 
-	if err := Migrate(context.Background(), db); err != nil {
+	if err := migrate(context.Background(), db, backupDir); err != nil {
 		db.Close()
 		return nil, err
 	}

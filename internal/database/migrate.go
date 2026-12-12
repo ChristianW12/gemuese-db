@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,10 +24,22 @@ type migration struct {
 	sql     string
 }
 
-// Migrate brings the schema up to the newest version.
+// Migrate brings the schema up to the newest version without a backup.
 // The current version is stored in SQLite's built-in PRAGMA user_version.
 // Already applied migrations must never be changed; add a new file instead.
 func Migrate(ctx context.Context, db *sql.DB) error {
+	return migrate(ctx, db, "")
+}
+
+// migrate applies all pending migrations. If backupDir is set and an existing
+// database is about to change, a backup is written there first.
+func migrate(ctx context.Context, db *sql.DB, backupDir string) error {
+	return migrateTo(ctx, db, backupDir, -1)
+}
+
+// migrateTo applies pending migrations up to and including version target
+// (-1 = all). Tests use it to build a database in an older state.
+func migrateTo(ctx context.Context, db *sql.DB, backupDir string, target int) error {
 	migrations, err := loadMigrations()
 	if err != nil {
 		return err
@@ -46,10 +59,26 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	if current > latest {
 		return fmt.Errorf("database schema version %d is newer than this app supports (%d); please update the app", current, latest)
 	}
+	if target < 0 || target > latest {
+		target = latest
+	}
+
+	// Back up existing data before the schema changes. A new, empty database
+	// (version 0) has nothing to lose. Without a backup no migration runs.
+	if backupDir != "" && current > 0 && current < target {
+		dest, err := backupBeforeMigration(ctx, db, backupDir, current)
+		if err != nil {
+			return fmt.Errorf("backup before migration: %w", err)
+		}
+		log.Printf("database backup before migration written to %s", dest)
+	}
 
 	for _, m := range migrations {
 		if m.version <= current {
 			continue // already applied
+		}
+		if m.version > target {
+			break
 		}
 
 		// Each migration runs in its own transaction: it is applied completely or not at all.

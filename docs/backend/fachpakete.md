@@ -1,24 +1,34 @@
 # Backend: Fachpakete und Services
 
-Dieses Dokument beschreibt die drei fachlichen Go-Pakete `catalog`, `entry` und `image`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
+Dieses Dokument beschreibt die drei fachlichen Go-Pakete `schema`, `entry` und `image`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
 
 ---
 
-## `catalog` – Sorten, Gattungen und Farben
+## `schema` – Arten, Spalten und Auswahlwerte
 
-Verwaltet die drei gleich aufgebauten Nachschlagetabellen `varieties` (Sorten), `genera` (Gattungen) und `colors` (Farben) in einem gemeinsamen Paket.
+Verwaltet die Obst-/Gemüse-Arten (`plant_types`), die Spalten jeder Art (`attribute_definitions`) und die Auswahlwerte von Auswahl-Spalten (`attribute_options`). Es ersetzt das frühere Paket `catalog`.
 
-- **Tabellenauswahl (`Kind`):** Der Typ `Kind` (`variety`, `genus`, `color`) bestimmt, auf welcher Tabelle gearbeitet wird. Das Repository übersetzt `Kind` per festem `switch` (Whitelist) in Tabellen- und Fremdschlüsselnamen — SQL wird nie aus Benutzereingaben zusammengesetzt.
-- **Validierung:** Namen werden getrimmt, dürfen nicht leer sein und maximal **100 Zeichen** lang sein. Durch `UNIQUE COLLATE NOCASE` sind Namen unabhängig von Groß-/Kleinschreibung eindeutig.
+- **Modelle:** `PlantType` (mit `EntryCount` und `Attributes`), `Attribute` (mit `FieldType`, `SortOrder`, `FilledCount` und `Options`), `Option` (mit `UsageCount`). `FieldType` ist `text`, `number`, `date`, `boolean` oder `select`.
+- **Kennzahlen für das Frontend:** `EntryCount` (Einträge der Art), `FilledCount` (Einträge mit einem Wert in der Spalte) und `UsageCount` (Einträge mit diesem Auswahlwert) kommen direkt mit `ListTypes`. Daraus baut die Oberfläche die Bestätigungstexte beim Löschen.
+- **Validierung:** Namen werden getrimmt, dürfen nicht leer sein und höchstens **100 Zeichen** lang sein. Doppelte Namen (ohne Beachtung der Groß-/Kleinschreibung) lehnt die Datenbank ab, der Service übersetzt das in eine deutsche Meldung.
 
-### Exportierte Service-Methoden (`catalog.Service`)
+### Exportierte Service-Methoden (`schema.Service`)
 
 | Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
 |---|---|---|
-| `All(ctx)` | `CatalogService.load()` | Lädt Sorten, Gattungen und Farben alphabetisch sortiert in einem Aufruf (`Catalog`-Struct). |
-| `Create(ctx, kind, name)` | `CatalogService.create()` (Combobox „neu anlegen“ & Verwaltungsseite) | Prüft den Namen und legt den Datensatz an. Existiert der Name bereits, kommt der deutsche Fehler `„<Name>“ gibt es bereits`. |
-| `Rename(ctx, kind, id, name)` | `CatalogService.rename()` (Verwaltungsseite) | Prüft den neuen Namen und benennt den Eintrag um. Da Einträge nur die ID speichern, wirkt die Umbenennung sofort bei allen zugeordneten Einträgen. |
-| `Delete(ctx, kind, id)` | `CatalogService.delete()` (Verwaltungsseite) | Prüft zuerst über `repo.UsageCount`, wie viele Einträge diesen Wert referenzieren. Bei `n > 0` wird das Löschen mit einer deutschen Meldung abgelehnt (zusätzlich abgesichert durch `ON DELETE RESTRICT` in SQLite). |
+| `ListTypes(ctx)` | `SchemaService.load()` | Alle Arten alphabetisch, jeweils mit Spalten in `sort_order`, Auswahlwerten und den Kennzahlen. |
+| `CreateType(ctx, name)` | Generator-Seite, Combobox „Art“ im Formular | Legt eine Art ohne Spalten an. |
+| `RenameType(ctx, id, name)` | Generator-Seite | Benennt die Art um. |
+| `DeleteType(ctx, id)` | Generator-Seite | Lehnt ab, solange Einträge die Art nutzen (`„<Art>“ wird noch von N Einträgen verwendet …`). Sonst werden Art und Spalten gelöscht. |
+| `CreateAttribute(ctx, typeID, name, fieldType)` | Generator-Seite | Hängt die Spalte hinten an. Bestehende Einträge bleiben unverändert, die Spalte ist bei ihnen leer. |
+| `RenameAttribute(ctx, id, name)` | Generator-Seite | Benennt die Spalte um. Der Feldtyp ist nach dem Anlegen fest. |
+| `ReorderAttributes(ctx, typeID, orderedIDs)` | Generator-Seite (Nach oben / Nach unten) | Speichert die neue Reihenfolge in einer Transaktion. Die Liste muss genau die Spalten der Art enthalten, sonst wird nichts geändert. |
+| `DeleteAttribute(ctx, id)` | Generator-Seite (nach Bestätigung) | Löscht die Spalte. `ON DELETE CASCADE` entfernt Auswahlwerte und alle gespeicherten Werte mit. |
+| `CreateOption(ctx, attributeID, name)` | Generator-Seite, Combobox „… neu anlegen“ im Formular | Nur bei Auswahl-Spalten erlaubt. |
+| `RenameOption(ctx, id, name)` | Generator-Seite | Wirkt sofort bei allen Einträgen, weil sie nur die ID speichern. |
+| `DeleteOption(ctx, id)` | Generator-Seite | Lehnt ab, solange Einträge den Wert nutzen. |
+
+`Repository.Attributes(ctx, typeID)` und `Repository.TypeName(ctx, id)` nutzt außerdem `entry.Service` zur Prüfung der Werte.
 
 ---
 
@@ -47,20 +57,30 @@ Speichert Bilder als Dateikopien im lokalen Bilderordner und verwaltet deren Met
 
 ## `entry` – Obst- und Gemüse-Einträge
 
-Verwaltet die Haupteinträge (`entries`) und koordiniert beim Speichern und Löschen die Verknüpfung mit `image.Repository` und `image.Storage`.
+Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attribute_values`) und koordiniert beim Speichern und Löschen die Verknüpfung mit `image.Repository` und `image.Storage`.
 
-- **Validierung:** `Name` wird getrimmt, ist Pflicht und maximal **200 Zeichen** lang. `Description` ist optional und maximal **25.000 Zeichen** lang.
+- **Modelle:** `Entry` und `Summary` enthalten `PlantType` (`{ id, name }`) und `Attributes []AttributeValue`. Bei `Entry` sind das **alle** Spalten der Art in `sort_order`, auch leere (für Formular und Detailansicht). Bei `Summary` sind es nur die ausgefüllten Spalten (für Karten, Suche und Filter). `AttributeValue.Value` enthält bei Auswahl-Spalten den Namen des Auswahlwerts, `OptionID` dessen ID.
+- **Eingabe:** `Input` enthält `PlantTypeID` (Pflicht) und `Values []ValueInput` (`{ attributeId, value, optionId }`).
+- **Validierung:** `Name` wird getrimmt, ist Pflicht und maximal **200 Zeichen** lang. `Description` ist optional und maximal **25.000 Zeichen** lang. Die Art muss existieren, und jede Spalte muss zu genau dieser Art gehören. Die Werte werden je Feldtyp geprüft:
+  - `text`: höchstens 1.000 Zeichen
+  - `number`: gültige Zahl, ein Dezimalkomma wird als Punkt gespeichert
+  - `date`: `YYYY-MM-DD`
+  - `boolean`: `1` oder `0`
+  - `select`: ein Auswahlwert genau dieser Spalte
+
+  Leere Felder werden nicht gespeichert.
+- **Werte speichern:** `Repository.ReplaceValues` löscht beim Speichern alle Werte des Eintrags und legt die neuen an, in derselben Transaktion wie der Eintrag selbst. Dadurch verschwinden beim Wechsel der Art automatisch die Werte der alten Art.
 - **Cover-Regel:** Hat ein Eintrag Bilder, wird entweder das gewünschte `CoverImageID` als Cover markiert oder — falls keines gesetzt bzw. nicht in `ImageIDs` enthalten ist — automatisch das erste Bild der Liste.
 
 ### Exportierte Service-Methoden (`entry.Service`)
 
 | Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
 |---|---|---|
-| `List(ctx)` | `EntryService.list()` (`EntryList`, `EntryTable`) | Lädt alle Einträge als kompakte `Summary`-Liste inkl. Katalognamen (`LEFT JOIN`), Cover-URL und Bildanzahl (`imageCount`). |
-| `Get(ctx, id)` | `EntryService.get()` (`EntryDetail`, `EntryForm` im Edit-Modus) | Lädt einen vollständigen `Entry` inkl. Katalogwerten und allen zugehörigen Bildern (Cover-Bild steht an erster Stelle). Existiert die ID nicht, kommt `Der Eintrag existiert nicht mehr`. |
-| `Create(ctx, in)` | `EntryService.create()` (`EntryForm`) | Prüft die Eingaben und führt in **einer Transaktion** (`database.WithTx`) das Einfügen des Eintrags sowie die Zuordnung der übergebenen `ImageIDs` inkl. Cover-Flag aus. Gibt den gespeicherten Eintrag zurück. |
-| `Update(ctx, id, in)` | `EntryService.update()` (`EntryForm`) | Aktualisiert in **einer Transaktion** die Eintragsfelder, verknüpft neu hinzugefügte Bilder, aktualisiert das Cover und ermittelt Bilder, die vorher zum Eintrag gehörten, aber nicht mehr in `ImageIDs` stehen. Deren DB-Zeilen werden in der Transaktion gelöscht; die Bilddateien auf der Festplatte werden erst **nach erfolgreichem Commit** entfernt. |
-| `Delete(ctx, id)` | `EntryService.delete()` (`EntryDetail`, `EntryTable`) | Liest vorab die Dateinamen der zugehörigen Bilder, löscht den Eintrag aus `entries` (`ON DELETE CASCADE` entfernt die `images`-Zeilen automatisch) und löscht anschließend die Bilddateien aus dem Bilderordner. |
+| `List(ctx)` | `EntryService.list()` (`EntryList`) | Lädt alle Einträge als `Summary`-Liste mit Art, ausgefüllten Attributwerten, Cover-URL und Bildanzahl. Die Werte kommen in einer zweiten Abfrage für alle Einträge zugleich. |
+| `Get(ctx, id)` | `EntryService.get()` (`EntryDetail`, `EntryForm` im Edit-Modus) | Lädt einen vollständigen `Entry` mit allen Spalten der Art (`LEFT JOIN` auf die Werte) und allen Bildern (Cover zuerst). Existiert die ID nicht, kommt `Der Eintrag existiert nicht mehr`. |
+| `Create(ctx, in)` | `EntryService.create()` (`EntryForm`) | Prüft die Eingaben und speichert in **einer Transaktion** (`database.WithTx`) Eintrag, Attributwerte und die Zuordnung der `ImageIDs` inkl. Cover. |
+| `Update(ctx, id, in)` | `EntryService.update()` (`EntryForm`) | Aktualisiert in **einer Transaktion** Eintragsfelder und Art, ersetzt alle Attributwerte, verknüpft neue Bilder, aktualisiert das Cover und löscht die DB-Zeilen entfernter Bilder. Die Bilddateien werden erst **nach erfolgreichem Commit** gelöscht. |
+| `Delete(ctx, id)` | `EntryService.delete()` (`EntryDetail`) | Liest vorab die Dateinamen der Bilder, löscht den Eintrag (`ON DELETE CASCADE` entfernt Bild- und Wertzeilen) und danach die Bilddateien. |
 
 ### Warum Datei-Löschungen immer nach dem DB-Commit passieren
 

@@ -12,13 +12,13 @@ Dieses Dokument beschreibt alle Seiten und wiederverwendbaren Komponenten der Ob
 ### Aufbau und Bedienelemente
 Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fensterrand sichtbar; darunter rendert `<router-outlet />` die jeweils aktive Seite.
 
-**Breite:** `<main>` ist nicht begrenzt (`w-full px-6 py-8`), weil die App meist maximiert genutzt wird. Jede Seite legt ihre Breite selbst fest: Die Kartenübersicht nutzt die volle Breite, die Verwaltungsseite höchstens `max-w-[1600px]`, die Detailansicht `max-w-6xl` und das Formular `max-w-3xl`, jeweils zentriert.
+**Breite:** `<main>` ist nicht begrenzt (`w-full px-6 py-8`), weil die App meist maximiert genutzt wird. Jede Seite legt ihre Breite selbst fest: Die Kartenübersicht nutzt die volle Breite, „Arten & Schema“ höchstens `max-w-[1600px]`, die Detailansicht `max-w-6xl` und das Formular `max-w-3xl`, jeweils zentriert.
 
 | Element in der Kopfleiste | Typ | Aktion & Logik |
 |---|---|---|
 | **Gemüse-DB** (links) | Link (`routerLink="/eintraege"`) | Springt jederzeit zurück zur Startseite mit allen Einträgen. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
-| **Einträge verwalten** | Nav-Link (`routerLink="/verwalten"`) | Öffnet die Verwaltungsseite; aktiv grün hervorgehoben. |
+| **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
 | **Neuer Eintrag** | Primär-Button (`routerLink="/eintraege/neu"`) | Öffnet direkt das leere Eintragsformular. |
 
 ---
@@ -28,7 +28,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - **Route:** `#/eintraege`
 - **Dateien:** `entry/entry-list/entry-list.ts`, `entry-list.html`, `entry-filter.ts`
 - **Eingebundene Kind-Komponenten:** `EntryFilterSidebar` (`entry-list/entry-filter-sidebar/`)
-- **Verbundene Services:** `EntryService` (`list()`), Hilfsfunktionen `fuzzyFilter`, `joinNames` und `formatNumber`
+- **Verbundene Services:** `EntryService` (`list()`), `SchemaService` (`types`, `load()`), Hilfsfunktionen `fuzzyFilter` und `formatNumber`
 
 ### Layout
 - Oben über die volle Breite: Überschrift mit Trefferzahl, Suchfeld und (nur unterhalb `lg`) der Button „Filter“.
@@ -36,10 +36,12 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - Das Kartenraster nutzt `grid-cols-[repeat(auto-fill,minmax(200px,1fr))]` und zeigt so viele Spalten, wie in die verfügbare Breite passen (im Vollbild 6 bis 10).
 
 ### Funktionsweise & interne Logik
-- Beim Öffnen (`ngOnInit`) ruft die Komponente `EntryService.list()` → Go `entry.Service.List` auf und speichert das Ergebnis im Signal `all`. Währenddessen steht `loading` auf `true`.
-- **Filter:** Das Signal `selection` enthält je Feld (`variety`, `genus`, `color`) ein `Set` der gewählten IDs. `options` leitet aus `all` alle tatsächlich verwendeten Werte samt Anzahl ab, alphabetisch sortiert (`filterOptions` in `entry-filter.ts`).
-- **Verknüpfung:** Innerhalb eines Feldes gilt ODER (Rot oder Gelb), zwischen den Feldern UND (Tomate und Rot). Einträge ohne Wert fallen heraus, sobald das Feld gefiltert wird (`matchesSelection`).
-- Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Sorte, Gattung und Farbe**. Alles läuft im Frontend, das Backend ist nicht beteiligt.
+- Beim Öffnen (`ngOnInit`) lädt die Komponente parallel `EntryService.list()` (→ Go `entry.Service.List`) und `SchemaService.load()`. Die Einträge landen im Signal `all`, das Schema liefert Reihenfolge und Namen der Spalten für die Filterabschnitte. Währenddessen steht `loading` auf `true`.
+- **Zweistufiger Filter:** Die Seitenleiste zeigt zuerst nur den Abschnitt **„Art“** mit allen verwendeten Arten (`typeSection`). Darunter steht der Hinweis „Art wählen, um nach deren Eigenschaften zu filtern“. Sobald Arten gewählt sind, erscheinen darunter deren filterbare Spalten (`attributeSections`): nur Spalten vom Typ Auswahl oder Ja/Nein, nur tatsächlich vergebene Werte, in der Spaltenreihenfolge der Art. Sind mehrere Arten gewählt, trägt der Titel die Art in Klammern, z. B. „Farbe (Tomate)“.
+- **Zustand:** Das Signal `selection` enthält die gewählten Art-IDs und je Spalte die gewählten Werte (Auswahl-ID bzw. `"1"`/`"0"` für Ja/Nein) samt der Art, zu der die Spalte gehört.
+- **Verknüpfung:** Arten untereinander ODER. Ein Spaltenfilter gilt nur für Einträge seiner eigenen Art. Werte derselben Spalte sind ODER-verknüpft, verschiedene Spalten UND. Beispiel: Tomate und Paprika gewählt, „Farbe (Tomate): Rot“ zeigt alle roten Tomaten und alle Paprika (`matchesSelection`).
+- Wird eine Art abgewählt, entfallen auch ihre Spaltenfilter (`toggleType`), damit kein unsichtbarer Filter aktiv bleibt.
+- Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Art und allen Attributwerten außer Ja/Nein** (`searchText`). Alles läuft im Frontend, das Backend ist nicht beteiligt.
 - Filter und Suche bleiben nur erhalten, solange die Seite geöffnet ist.
 
 ### Bedienelemente & Zustände
@@ -48,12 +50,12 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Trefferzahl** neben der Überschrift | Zeigt die Gesamtzahl (`1.115`) bzw. bei aktiver Suche oder Filtern `42 von 1.115`. |
 | **Suchfeld „Suchen“** | Erscheint oben rechts, sobald mindestens ein Eintrag existiert. Jede Eingabe aktualisiert `query` sofort ohne Speicher- oder Suchbutton. |
 | **Button „Filter“** | Nur unterhalb `lg` sichtbar. Blendet die Seitenleiste ein oder aus und zeigt die Zahl aktiver Filter. |
-| **Seitenleiste: Abschnitte „Sorte“, „Gattung“, „Farbe“** | Per Klick auf den Kopf ein-/ausklappbar; der Kopf zeigt die Zahl der gewählten Werte. Jede Liste hat höchstens `max-h-52` und scrollt darüber. Ab mehr als 10 Werten erscheint ein Feld „Filtern“, das die Liste per Fuzzy-Suche eingrenzt. |
+| **Seitenleiste: Abschnitte („Art“, danach die Spalten der gewählten Arten)** | Per Klick auf den Kopf ein-/ausklappbar; der Kopf zeigt die Zahl der gewählten Werte. Jede Liste hat höchstens `max-h-52` und scrollt darüber. Ab mehr als 10 Werten erscheint ein Feld „Filtern“, das die Liste per Fuzzy-Suche eingrenzt. |
 | **Seitenleiste: Wert mit Checkbox** | Klick fügt den Wert hinzu (grün hinterlegt), erneuter Klick entfernt ihn. Rechts steht die Anzahl der Einträge mit diesem Wert. |
-| **Filter-Chips** (z. B. „Farbe: Rot ×“) | Erscheinen über dem Raster, sobald ein Filter aktiv ist. Klick entfernt genau diesen Filter. |
+| **Filter-Chips** (z. B. „Art: Tomate ×“, „Farbe: Rot ×“) | Erscheinen über dem Raster, sobald ein Filter aktiv ist. Klick entfernt genau diesen Filter; ein Art-Chip entfernt auch die Spaltenfilter dieser Art. |
 | **Button „Filter zurücksetzen“** | Neben den Chips und im Leerzustand. Leert alle Filter, die Suche bleibt. |
 | **Button „Ersten Eintrag anlegen“** | Erscheint nur im Leerzustand (wenn `all()` leer ist) und navigiert zu `#/eintraege/neu`. |
-| **Eintragskarte** | Zeigt Cover-Bild (`e.coverUrl`, Lazy-Loading) bzw. den Platzhalter „Kein Bild“, darunter Name und `Sorte · Gattung · Farbe`. Ein Klick auf die Karte führt zu `#/eintraege/:id`. |
+| **Eintragskarte** | Zeigt Cover-Bild (`e.coverUrl`, Lazy-Loading) bzw. den Platzhalter „Kein Bild“, darunter Name sowie Art und die Werte der Auswahl-Spalten, z. B. `Tomate · Rot · Solanum` (`cardText`). Ein Klick auf die Karte führt zu `#/eintraege/:id`. |
 | **Hinweis „Keine Einträge für die gewählten Filter gefunden.“** | Erscheint, wenn Filter aktiv sind und nichts passt, mit Button „Filter zurücksetzen“. |
 | **Hinweis „Keine Treffer für …“** | Erscheint, wenn ohne Filter nur die Suche keinen Treffer liefert. |
 
@@ -62,13 +64,15 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 ## 3. Seite „Neuer Eintrag“ & „Eintrag bearbeiten“ (`EntryForm`)
 
 - **Routen:** `#/eintraege/neu` (Anlegen) und `#/eintraege/:id/bearbeiten` (Bearbeiten)
-- **Dateien:** `entry/entry-form/entry-form.ts`, `entry-form.html`
-- **Eingebundene Kind-Komponenten:** `Combobox` (3×), `ImageDropZone`
-- **Verbundene Services:** `EntryService`, `CatalogService`, `ImageService`, Angular `Router`
+- **Dateien:** `entry/entry-form/entry-form.ts`, `entry-form.html`, `attribute-values.ts`
+- **Eingebundene Kind-Komponenten:** `Combobox` (Art und je Auswahl-Spalte eine), `ImageDropZone`
+- **Verbundene Services:** `EntryService`, `SchemaService`, `ImageService`, Angular `Router`
 
 ### Funktionsweise & interne Logik
 - **Modus-Erkennung:** Über das Routen-Input-Signal `id` erkennt `isEdit = computed(() => id() !== undefined)`, ob ein neuer Eintrag angelegt oder ein bestehender bearbeitet wird.
-- **Initialisierung (`ngOnInit`):** Lädt zuerst über `CatalogService.load()` alle Sorten, Gattungen und Farben. Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt alle Feld-Signals und setzt `coverId` auf das Bild mit `isCover === true`.
+- **Initialisierung (`ngOnInit`):** Lädt zuerst über `SchemaService.load()` alle Arten mit ihren Spalten. Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt Name, Beschreibung, Art und Attributwerte (`valuesFromEntry`) und setzt `coverId` auf das Bild mit `isCover === true`.
+- **Dynamische Felder:** Das berechnete Signal `attributes` liefert die Spalten der gewählten Art in ihrer Reihenfolge. Die Werte stehen im Signal `values`: Auswahl-Spalten als gewählter Wert, alle anderen als Text. Beim Speichern macht `toValueInputs` daraus die `ValueInput`-Liste fürs Backend. Leere Felder werden weggelassen, Zahlen und Datumsangaben prüft und normalisiert das Backend.
+- **Art-Wechsel:** Hatte der gespeicherte Eintrag schon Attributwerte und wählt der Nutzer eine andere Art, erscheint der Hinweis „Beim Wechsel der Art werden die bisherigen Attributwerte von „…“ beim Speichern entfernt.“ (`typeChangeWarning`). Zurück zur ursprünglichen Art blendet den Hinweis wieder aus.
 - **Verwaltung ungespeicherter Bilder (`unsavedImageIds`):**
   - Jedes in diesem Formular frisch importierte Bild landet sofort als Kopie im Backend (`entry_id = NULL`), und seine ID wird im `Set` `unsavedImageIds` gemerkt.
   - Beim erfolgreichen **Speichern** wird `unsavedImageIds` geleert (die Bilder gehören jetzt zum Eintrag).
@@ -78,13 +82,17 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | Element | Was passiert bei Bedienung? |
 |---|---|
 | **Textfeld „Name“** | Pflichtfeld (max. 200 Zeichen). Verlässt man das Feld leer (`blur`), setzt `nameTouched` auf `true` und blendet unter dem Feld „Bitte einen Namen eingeben.“ ein. |
-| **Comboboxen „Sorte“, „Gattung“, „Farbe“** | Durchsuchen jeweils `catalog().varieties`, `genera` bzw. `colors`. Wählt der Nutzer in der Combobox „… neu anlegen“, feuert das `(create)`-Event → `createCatalogItem(kind, name)` ruft `CatalogService.create(...)` im Backend auf und wählt den neuen Wert direkt im Feld aus. |
-| **Textbereich „Beschreibung“** | Optionaler Freitext für Notizen zum Eintrag. |
+| **Combobox „Obst-/Gemüse-Art“** | Pflichtfeld. Durchsucht alle Arten. „… neu anlegen“ ruft `createType(name)` → `SchemaService.createType(...)` auf und wählt die neue Art direkt aus. Wird ohne Art gespeichert, erscheint „Bitte eine Art wählen.“ |
+| **Abschnitt „Eigenschaften (‹Art›)“** | Erscheint, sobald eine Art gewählt ist, mit einem Feld je Spalte. Hat die Art noch keine Spalten, steht dort ein Link auf „Arten & Schema“, der direkt diese Art öffnet (`#/schema?art=<id>`), mit dem Hinweis, dass ungespeicherte Eingaben dabei verloren gehen. |
+| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. |
+| ↳ **Ja/Nein-Spalte** | Auswahlfeld mit drei Zuständen „–“, „Ja“, „Nein“, damit „Nein“ von „nicht ausgefüllt“ unterscheidbar bleibt. |
+| ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. |
+| **Textbereich „Beschreibung“** | Optionaler Freitext für Notizen zum Eintrag, in einem eigenen Abschnitt. |
 | **Drop-Zone (`<app-image-drop-zone>`)** | Nimmt gedroppte oder per Dialog gewählte Dateipfade entgegen und übergibt sie an `importFiles(paths)` → `ImageService.import(paths)`. Ist noch kein Cover gesetzt, wird das erste Bild automatisch zum Cover (`coverId`). Fehlerhafte Dateien (z. B. falsches Format, > 25 MB) werden in einer roten Box aufgelistet, gültige Dateien trotzdem übernommen. |
 | **Button „Als Cover“** (unter Vorschaubild) | Erscheint bei allen Bildern außer dem aktuellen Cover. Setzt `coverId` auf dieses Bild (das aktive Cover erhält einen grünen Rahmen und die Beschriftung **Cover**). |
 | **Button „Entfernen“** (unter Vorschaubild) | Nimmt das Bild aus `imageList`. War es das Cover, rückt automatisch das erste verbleibende Bild als Cover nach. Stammt das Bild aus der aktuellen Sitzung (`unsavedImageIds`), wird es sofort per `ImageService.discard([img.id])` gelöscht; gehörte es bereits zu einem gespeicherten Eintrag, löscht das Backend es erst beim Klick auf **Speichern** (`EntryService.update`). |
 | **Link „Abbrechen“** | Führt beim Neuanlegen zurück zu `#/eintraege`, beim Bearbeiten zurück zur Detailansicht `#/eintraege/:id` (über `cancelLink()`). Ungespeicherte neue Bilder werden dabei über `onDestroy` verworfen. |
-| **Button „Speichern“** | Deaktiviert während laufendem Speichern oder Bildimport (`saving() \|\| importing()`). Prüft das Pflichtfeld Name, baut das `Input`-Objekt inkl. `imageIds` und `coverImageId`, ruft `EntryService.create(...)` bzw. `EntryService.update(...)` auf, leert `unsavedImageIds` und navigiert zur Detailansicht `#/eintraege/<id>`. |
+| **Button „Speichern“** | Deaktiviert während laufendem Speichern oder Bildimport (`saving() \|\| importing()`). Prüft die Pflichtfelder Name und Art, baut das `Input`-Objekt inkl. `plantTypeId`, `values`, `imageIds` und `coverImageId`, ruft `EntryService.create(...)` bzw. `EntryService.update(...)` auf, leert `unsavedImageIds` und navigiert zur Detailansicht `#/eintraege/<id>`. |
 
 ---
 
@@ -93,10 +101,11 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - **Route:** `#/eintraege/:id`
 - **Dateien:** `entry/entry-detail/entry-detail.ts`, `entry-detail.html`
 - **Eingebundene Kind-Komponenten:** `ConfirmDialog`
-- **Verbundene Services:** `EntryService` (`get`, `delete`), Angular `Router`, `formatDate`
+- **Verbundene Services:** `EntryService` (`get`, `delete`), Angular `Router`, `formatDate`, `formatAttributeValue`
 
 ### Funktionsweise & interne Logik
 - Lädt beim Start den Eintrag über `EntryService.get(Number(id()))`.
+- **Eigenschaften:** Die Liste rechts zeigt zuerst die **Art** und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen und Datum werden deutsch formatiert (`formatAttributeValue`).
 - **Bildauswahl (`selectedImage`):** Das Backend liefert das Cover-Foto an erster Position von `e.images`. Solange `selectedImageId` noch `null` ist, zeigt `selectedImage` automatisch `imgs[0]` (das Cover) groß an; klickt der Nutzer auf ein Thumbnail, wechselt `selectedImageId` auf dessen ID.
 
 ### Bedienelemente
@@ -109,33 +118,37 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ---
 
-## 5. Seite „Einträge verwalten“ (`ManagePage`)
+## 5. Seite „Arten & Schema“ (`SchemaPage`)
 
-- **Route:** `#/verwalten`
-- **Datei:** `manage/manage-page.ts`
-- **Aufbau:** Schlanke Container-Seite, die untereinander `<app-entry-table />` und `<app-catalog-manager />` einbindet.
+- **Route:** `#/schema` (`#/verwalten` leitet hierher weiter)
+- **Dateien:** `schema/schema-page/schema-page.ts`, `schema-page.html`, `schema/schema-messages.ts`
+- **Eingebundene Kind-Komponenten:** `ConfirmDialog` (ein gemeinsamer Dialog für alle Löschabfragen)
+- **Verbundene Services:** `SchemaService` (`types`-Signal und alle Änderungsmethoden)
+- **Zweck:** Generator für das dynamische Schema. Hier wird festgelegt, welche Obst-/Gemüse-Arten es gibt und welche Spalten (Attribute) die Einträge jeder Art haben.
 
-### 5a. Komponente `EntryTable` (`entry/entry-table/`)
-- **Verbundene Services:** `EntryService` (`list`, `delete`), `ConfirmDialog`, `fuzzyFilter`, `formatDate`, `joinNames`
-- **Darstellung:** Tabelle aller Einträge mit den Spalten *Name*, *Sorte*, *Gattung*, *Farbe*, *Bilder* (Anzahl), *Geändert* und *Aktionen*.
+### Layout
+- Ab `lg` zwei Spalten: links die Liste der Arten (`20rem`, `sticky`), rechts der Editor der gewählten Art. Ohne Auswahl ist die erste Art gewählt. Mit dem Query-Parameter `?art=<id>` (z. B. vom Formular aus) öffnet die Seite direkt diese Art.
+- Alle Fehler aus dem Backend (z. B. Dubletten, Wert noch in Verwendung) erscheinen in einer roten Box oben auf der Seite.
 
+### Linke Spalte: Arten
 | Element | Aktion & Logik |
 |---|---|
-| **Suchfeld „Suchen“** | Filtert die Tabellenzeilen live per `fuzzyFilter` über Name, Sorte, Gattung und Farbe. |
-| **Eintragsname (Link)** | Öffnet die Detailansicht `#/eintraege/:id`. |
-| **Link „Bearbeiten“** | Öffnet direkt `#/eintraege/:id/bearbeiten`. |
-| **Button „Löschen“** | Merkt sich die Zeile im Signal `toDelete` und öffnet den gemeinsamen `ConfirmDialog`. Bei Bestätigung ruft `delete()` `EntryService.delete(entry.id)` auf und lädt die Tabelle über `reload()` neu. |
+| **Art in der Liste** | Zeigt Name und Zahl der Einträge. Klick wählt die Art aus (grün hinterlegt) und bricht ein laufendes Umbenennen ab. |
+| **Feld „Neue Art anlegen“ + Button „Anlegen“** | Ruft `SchemaService.createType(name)` auf, leert das Feld und wählt die neue Art direkt aus. |
 
-### 5b. Komponente `CatalogManager` (`catalog/catalog-manager/`)
-- **Verbundene Services:** `CatalogService` (`catalog`-Signal, `load`, `create`, `rename`, `delete`)
-- **Darstellung:** Drei gleich aufgebaute Spalten nebeneinander für **Sorten**, **Gattungen** und **Farben**, jeweils mit aktuellem Zähler im Spaltenkopf und eigener Fehleranzeige pro Spalte.
-
+### Rechte Spalte: Editor der gewählten Art
 | Element | Aktion & Logik |
 |---|---|
-| **Formular unten („… hinzufügen“ + Button „Hinzufügen“)** | Liest den eingetippten Text der jeweiligen Spalte (`newNames()[kind]`), ruft `CatalogService.create(kind, name)` auf und leert bei Erfolg das Eingabefeld. Bei Dubletten zeigt die Spalte darunter die Fehlermeldung aus dem Backend an. |
-| **Button „Umbenennen“** (erscheint bei Hover / Tastaturfokus) | Schaltet die Zeile über das Signal `editing` in ein Inline-Formular um. |
-| **Inline-Formular: „Speichern“ / `Enter` & „Abbrechen“ / `Escape`** | **Speichern** ruft `CatalogService.rename(kind, id, name)` auf und beendet den Edit-Modus; **Abbrechen** oder die `Escape`-Taste verwirft die Änderung (`editing.set(null)`). |
-| **Button „Löschen“** (erscheint bei Hover / Tastaturfokus) | Ruft `CatalogService.delete(kind, item.id)` auf. Wird der Wert noch von mindestens einem Eintrag genutzt, lehnt das Backend das Löschen ab und die Spalte zeigt z. B. an, dass der Wert noch verwendet wird. |
+| **Button „Umbenennen“** (Kopf) | Schaltet den Namen in ein Inline-Formular um. **Speichern** / `Enter` ruft `renameType` auf, **Abbrechen** / `Escape` verwirft. |
+| **Button „Art löschen“** | Nur aktiv, wenn die Art keine Einträge hat. Sonst ausgegraut, mit Hinweis „„…“ wird noch von N Einträgen verwendet und kann daher nicht gelöscht werden.“ Ohne Einträge folgt eine Rückfrage, danach `deleteType` (die Spalten der Art werden mitgelöscht). |
+| **Spaltenliste** | Jede Spalte zeigt Name, Feldtyp (z. B. „Auswahl“) und wie oft sie ausgefüllt ist („bei 480 von 612 Einträgen ausgefüllt“). |
+| **Buttons ↑ / ↓** | Verschieben die Spalte um eine Position (`reorderAttributes` mit der neuen Reihenfolge aller Spalten). Die Reihenfolge gilt im Formular, in der Detailansicht und in der Filter-Seitenleiste. |
+| **Button „Auswahlwerte (N)“** | Nur bei Auswahl-Spalten. Klappt die Liste der Auswahlwerte auf oder zu. |
+| **Button „Umbenennen“** (Spalte) | Inline-Umbenennen wie bei der Art (`renameAttribute`). Der Feldtyp lässt sich nicht nachträglich ändern. |
+| **Button „Löschen“** (Spalte) | Öffnet die Rückfrage mit einem Text je nach Füllstand (`attributeDeleteText`): bei ausgefüllten Werten „Diese Spalte ist bei 480 von 612 „Tomate“-Einträgen ausgefüllt. Beim Löschen gehen diese gespeicherten Werte unwiderruflich verloren.“, bei leerer Spalte nur „Die Spalte wird aus „Tomate“ entfernt.“ Nach Bestätigung `deleteAttribute`. |
+| **Auswahlwerte: Zeile** | Name und Zahl der Einträge, die den Wert nutzen. **Umbenennen** und **Löschen** erscheinen bei Hover oder Tastaturfokus. Löschen ist nur aktiv, wenn der Wert nicht verwendet wird. |
+| **Auswahlwerte: Feld „Auswahlwert hinzufügen“** | Ruft `createOption(attributeId, name)` auf und leert das Feld. |
+| **Formular „Spalte hinzufügen“** | Spaltenname und Feldtyp (Auswahl, Text, Zahl, Datum, Ja/Nein; Standard: Auswahl). Ruft `createAttribute` auf. Eine neue Auswahl-Spalte klappt sofort auf, damit Werte angelegt werden können. Darunter der Hinweis, dass neue Spalten bei bestehenden Einträgen zunächst leer sind. |
 
 ---
 
@@ -161,8 +174,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
   - **Verhalten beim Verlassen (`onBlur`):** Ist das Feld leer, wird die Auswahl gelöscht; stimmt der getippte Text exakt mit einem vorhandenen Eintrag überein, wird dieser übernommen; andernfalls springt der Feldtext auf den zuvor gewählten Wert zurück, damit kein halb getippter, ungültiger Text stehen bleibt.
 
 ### `ConfirmDialog` (`shared/confirm-dialog/confirm-dialog.ts`)
-- **Verwendet in:** `EntryDetail` und `EntryTable`
+- **Verwendet in:** `EntryDetail` und `SchemaPage`
 - **Inputs / Outputs:** `title`, `message`, `confirmLabel` (Standard: `'Löschen'`), `(confirmed)`
 - **Funktionsweise:** Kapselt ein natives HTML-`<dialog>`-Element (`showModal()`).
   - **Button „Abbrechen“** (oder `Escape`-Taste): Schließt den Dialog ohne Aktion.
-  - **Roter Bestätigungs-Button (`confirmLabel`):** Schließt den Dialog und löst `(confirmed)` aus, woraufhin die Elternkomponente das eigentliche Löschen im `EntryService` anstößt.
+  - **Roter Bestätigungs-Button (`confirmLabel`):** Schließt den Dialog und löst `(confirmed)` aus, woraufhin die Elternkomponente das eigentliche Löschen anstößt (`EntryService` bzw. `SchemaService`).

@@ -108,8 +108,8 @@ Programm und Daten liegen getrennt. Die Daten bleiben in `%LOCALAPPDATA%\gemuese
 
 Neue Versionen können das Schema ändern. Das erledigen die Migrationen aus [architektur.md](architektur.md). Zusätzlich gilt:
 
-- **Backup vor jeder Migration:** Bevor neue Migrationen laufen, wird die Datenbank kopiert, z. B. nach `gemuese.db.bak-v0.2.0`. Alte Backups werden nach einer festen Anzahl gelöscht.
-- **Keine Downgrades:** Ist die Schema-Version der Datenbank höher, als die App kennt, öffnet die App sie nicht und zeigt einen Hinweis.
+- **Backup vor jeder Migration (umgesetzt):** Bevor neue Migrationen laufen, sichert die App die Datenbank per `VACUUM INTO` nach `%LOCALAPPDATA%\gemuese-db\backups\gemuese.db.bak-v<Schema-Version>-<Zeitstempel>`. Die zehn neuesten Backups bleiben erhalten. Schlägt das Backup fehl, startet die App nicht und migriert nichts. Details und Wiederherstellung in [backend/struktur.md](backend/struktur.md).
+- **Keine Downgrades (teilweise umgesetzt):** Ist die Schema-Version der Datenbank höher, als die App kennt, öffnet die App sie nicht. Bisher beendet sie sich dann nur mit einem Log-Eintrag; ein sichtbarer Hinweis für den Nutzer fehlt noch.
 
 ## Signierung
 
@@ -122,7 +122,7 @@ Ohne Code-Signing-Zertifikat warnt Windows SmartScreen bei der **ersten** Instal
 3. Installation pro Benutzer einrichten
 4. `internal/update/`: neuestes Release prüfen, Hinweis im Frontend anzeigen
 5. Herunterladen, Prüfsumme prüfen, ersetzen, neu starten
-6. Backup vor Migrationen und Schutz vor Downgrades
+6. Backup vor Migrationen (erledigt) und Schutz vor Downgrades (fehlt nur noch der sichtbare Hinweis)
 
 Schritt 1 bis 3 lohnen sich früh, damit die App von Anfang an über Releases verteilt wird.
 

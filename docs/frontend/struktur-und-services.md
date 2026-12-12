@@ -6,7 +6,7 @@ Dieses Dokument beschreibt den technischen Aufbau des Angular-Frontends, das Rou
 
 - **Framework:** Angular 22 mit Standalone Components (`@Component` ohne `NgModule`) und reaktiven **Signals** (`signal`, `computed`, `effect`, `input`, `output`, `model`).
 - **Styling:** Tailwind CSS 4. Ruhige `stone`-Grautöne für Flächen, Rahmen und Text; `green-700` ausschließlich für Primäraktionen und aktive Zustände; `red-700` für destruktive Bestätigungen und Fehlermeldungen.
-- **Backend-Zugriff:** Ausschließlich über drei Angular-Services (`EntryService`, `CatalogService`, `ImageService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
+- **Backend-Zugriff:** Ausschließlich über drei Angular-Services (`EntryService`, `SchemaService`, `ImageService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
 
 ## Ordnerstruktur
 
@@ -22,19 +22,18 @@ frontend/
     ├── entry/
     │   ├── entry.service.ts          # Angular-Service für Einträge
     │   ├── entry-list/               # Seite „Alle Einträge“ (Kartenraster, Suche, Filter)
-    │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Optionen, ODER/UND-Abgleich)
-    │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste für Sorte, Gattung, Farbe
+    │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Art → Eigenschaften, ODER/UND-Abgleich)
+    │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste mit beliebigen Abschnitten
     │   ├── entry-detail/             # Seite „Detailansicht“
-    │   ├── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
-    │   └── entry-table/              # Komponente: Eintrags-Tabelle auf der Verwaltungsseite
-    ├── catalog/
-    │   ├── catalog.service.ts        # Angular-Service + geteilter Signal-State für Katalogwerte
-    │   └── catalog-manager/          # Komponente: 3-Spalten-Pflege für Sorten, Gattungen, Farben
+    │   └── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
+    │       └── attribute-values.ts   # Umrechnung Formularfelder ↔ Attributwerte
+    ├── schema/
+    │   ├── schema.service.ts         # Angular-Service + geteilter Signal-State für Arten und Spalten
+    │   ├── schema-messages.ts        # Texte für Löschdialoge und Ausfüll-Angaben
+    │   └── schema-page/              # Seite „Arten & Schema“ (Generator)
     ├── image/
     │   ├── image.service.ts          # Angular-Service für Bildimport, Dateidialog & File-Drop-Event
     │   └── image-drop-zone/          # Komponente: Drag-and-Drop-Fläche + Dateiauswahl-Button
-    ├── manage/
-    │   └── manage-page.ts            # Seite „Einträge verwalten“ (Container für Tabelle + Katalogpflege)
     └── shared/
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
@@ -58,7 +57,8 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/eintraege/neu` | `EntryForm` | Neuer Eintrag |
 | `#/eintraege/:id` | `EntryDetail` | Eintrag |
 | `#/eintraege/:id/bearbeiten` | `EntryForm` | Eintrag bearbeiten |
-| `#/verwalten` | `ManagePage` | Einträge verwalten |
+| `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
+| `#/verwalten` | Weiterleitung auf `schema` (frühere Seite „Einträge verwalten“) | – |
 | `**` (Unbekannt) | Weiterleitung auf `eintraege` | – |
 
 Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird.
@@ -69,20 +69,19 @@ Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eint
 
 ### 1. `EntryService` (`entry/entry.service.ts`)
 Verbindet die UI mit `gemuese-db/internal/entry.Service`:
-- `list()` → `EntryApi.List()`: Liefert `Summary[]` (wandelt `null` aus Go in `[]` um).
-- `get(id)` → `EntryApi.Get(id)`: Liefert einen `Entry` (normalisiert `images` auf `[]`).
-- `create(input)` → `EntryApi.Create(input)`: Legt einen neuen Eintrag samt Bildzuordnung an.
-- `update(id, input)` → `EntryApi.Update(id, input)`: Aktualisiert Eintrag, Bildzuordnung und Cover.
+- `list()` → `EntryApi.List()`: Liefert `Summary[]` mit Art und ausgefüllten Attributwerten (wandelt `null` aus Go in `[]` um).
+- `get(id)` → `EntryApi.Get(id)`: Liefert einen `Entry` mit allen Spalten der Art (normalisiert `attributes` und `images` auf `[]`).
+- `create(input)` → `EntryApi.Create(input)`: Legt einen neuen Eintrag samt Attributwerten und Bildzuordnung an.
+- `update(id, input)` → `EntryApi.Update(id, input)`: Aktualisiert Eintrag, Art, Attributwerte, Bildzuordnung und Cover.
 - `delete(id)` → `EntryApi.Delete(id)`: Löscht Eintrag und zugehörige Bilder.
 
-### 2. `CatalogService` (`catalog/catalog.service.ts`)
-Verbindet die UI mit `gemuese-db/internal/catalog.Service` und hält einen **zentralen reaktiven Zustand**:
-- Besitzt ein privates `state`-Signal (`{ varieties, genera, colors }`) und gibt es schreibgeschützt als `catalog` frei.
-- `load()` → `CatalogApi.All()`: Lädt alle drei Listen und normalisiert leere Go-Slices auf `[]`.
-- `create(kind, name)` → `CatalogApi.Create(...)`, danach automatisches `load()`.
-- `rename(kind, id, name)` → `CatalogApi.Rename(...)`, danach automatisches `load()`.
-- `delete(kind, id)` → `CatalogApi.Delete(...)`, danach automatisches `load()`.
-- **Wirkung:** Weil alle Komponenten dasselbe `catalog`-Signal lesen, erscheinen neu angelegte, umbenannte oder gelöschte Werte sofort ohne manuellen Reload.
+### 2. `SchemaService` (`schema/schema.service.ts`)
+Verbindet die UI mit `gemuese-db/internal/schema.Service` und hält einen **zentralen reaktiven Zustand**:
+- Besitzt ein privates `state`-Signal mit allen Arten (inkl. Spalten und Auswahlwerten) und gibt es schreibgeschützt als `types` frei.
+- `load()` → `SchemaApi.ListTypes()`: Lädt alles und normalisiert leere Go-Slices auf `[]`.
+- `createType` / `renameType` / `deleteType`, `createAttribute` / `renameAttribute` / `reorderAttributes` / `deleteAttribute` und `createOption` / `renameOption` / `deleteOption` rufen jeweils die gleichnamige Backend-Methode auf und danach automatisch `load()`.
+- Exportiert `FieldType`, `FIELD_TYPE_LABELS` (deutsche Namen wie „Auswahl“) und `FIELD_TYPES` (Reihenfolge im Auswahlfeld).
+- **Wirkung:** Generator-Seite, Formular und Startseite lesen dasselbe `types`-Signal. Eine im Formular neu angelegte Art oder ein neuer Auswahlwert ist dadurch sofort überall vorhanden.
 
 ### 3. `ImageService` (`image/image.service.ts`)
 Verbindet die UI mit `gemuese-db/internal/image.Service` sowie der `@wailsio/runtime`:
@@ -98,5 +97,6 @@ Verbindet die UI mit `gemuese-db/internal/image.Service` sowie der `@wailsio/run
 - **`fuzzy.ts`:** Eigene Fuzzy-Suche ohne externe Abhängigkeit. `normalize()` vereinheitlicht Kleinschreibung und löst Umlaute/Akzente auf; `fuzzyFilter()` bewertet exakte Teilstrings, Zeichen in Reihenfolge (Subsequence, z. B. `"tmt"` → `"Tomate"`) sowie kleine Tippfehler (Edit-Distanz) und sortiert die Ergebnisse nach Relevanz.
 - **`format.ts`:**
   - `formatDate(iso)`: Formatiert ISO-8601-Zeitstempel auf Deutsch (z. B. `9. Dezember 2026`).
-  - `joinNames(...)`: Verbindet gesetzte Katalogwerte mit ` · ` (z. B. `San Marzano · Tomate · Rot`) und überspringt leere Felder.
+  - `formatNumber(n)`: Zahl mit deutschem Tausenderpunkt (z. B. `1.115`).
+  - `formatAttributeValue(fieldType, value)`: Attributwert für die Anzeige. Datum deutsch, Ja/Nein, Zahlen mit Komma, leere Werte als `–`.
 - **`errors.ts`:** `errorMessage(err)` liest aus Wails-/JavaScript-Fehlerobjekten zuverlässig den deutschen Fehlertext des Go-Backends aus.

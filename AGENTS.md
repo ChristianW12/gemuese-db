@@ -6,13 +6,13 @@
 
 ### Funktionsumfang
 
-Ein Eintrag hat einen Namen, optional Sorte, Gattung und Farbe, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Sorten, Gattungen und Farben sind frei anlegbar.
+Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Welche weiteren Felder (Spalten) ein Eintrag hat, legt seine Art fest: Arten, ihre Spalten (Auswahl, Text, Zahl, Datum, Ja/Nein) und die Auswahlwerte sind in der App frei anlegbar.
 
 ## Dokumentation
 
 - [docs/architektur.md](docs/architektur.md): Grober Überblick über Gesamtaufbau und Kommunikation zwischen Frontend und Backend
 - [docs/backend/struktur.md](docs/backend/struktur.md): Go-Projektstruktur, `main.go`, `paths`, `database` und Migrationen
-- [docs/backend/fachpakete.md](docs/backend/fachpakete.md): Go-Fachpakete `catalog`, `entry` und `image` mit Services und Abläufen
+- [docs/backend/fachpakete.md](docs/backend/fachpakete.md): Go-Fachpakete `schema`, `entry` und `image` mit Services und Abläufen
 - [docs/frontend/struktur-und-services.md](docs/frontend/struktur-und-services.md): Angular-Struktur, Routing, Services und `shared/`-Hilfsmodule
 - [docs/frontend/seiten-und-komponenten.md](docs/frontend/seiten-und-komponenten.md): Alle Seiten, Komponenten, Buttons, UI-Logik und Service-Verbindungen
 - [docs/datenmodell.md](docs/datenmodell.md): Tabellen, Bildablage, Speicherort
@@ -74,12 +74,11 @@ gemuese-db/
 ## Aktueller Stand
 
 - Einträge anlegen, anzeigen, bearbeiten und löschen funktioniert, inklusive Bildern per Drag and Drop und Cover-Foto.
-- Die Seite „Einträge verwalten“ enthält eine Tabelle aller Einträge und die Pflege von Sorten, Gattungen und Farben.
+- Dynamisches Schema: Auf der Seite „Arten & Schema“ (`#/schema`) werden Arten sowie deren Spalten und Auswahlwerte gepflegt. Formular, Detailansicht und Filter-Seitenleiste richten sich danach.
 - Daten liegen in SQLite (`modernc.org/sqlite`), Bilder als Kopien in `%LOCALAPPDATA%\gemuese-db\images`.
+- Vor jeder Migration legt die App ein Backup der Datenbank in `%LOCALAPPDATA%\gemuese-db\backups` an (die zehn neuesten bleiben).
 
 ## Offene Punkte
 
-- Weitere Felder (z. B. Menge, Einheit, Erntedatum, Lagerort)
-- Soll eine Sorte auf ihre Gattung verweisen?
 - Etiketten drucken und Etiketten-Builder
 - Auto-Updater (siehe `docs/updates.md`)

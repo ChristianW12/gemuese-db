@@ -12,6 +12,8 @@ Dieses Dokument beschreibt alle Seiten und wiederverwendbaren Komponenten der Ob
 ### Aufbau und Bedienelemente
 Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fensterrand sichtbar; darunter rendert `<router-outlet />` die jeweils aktive Seite.
 
+**Breite:** `<main>` ist nicht begrenzt (`w-full px-6 py-8`), weil die App meist maximiert genutzt wird. Jede Seite legt ihre Breite selbst fest: Die Kartenübersicht nutzt die volle Breite, die Verwaltungsseite höchstens `max-w-[1600px]`, die Detailansicht `max-w-6xl` und das Formular `max-w-3xl`, jeweils zentriert.
+
 | Element in der Kopfleiste | Typ | Aktion & Logik |
 |---|---|---|
 | **Gemüse-DB** (links) | Link (`routerLink="/eintraege"`) | Springt jederzeit zurück zur Startseite mit allen Einträgen. |
@@ -24,20 +26,36 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 ## 2. Seite „Alle Einträge“ (`EntryList`)
 
 - **Route:** `#/eintraege`
-- **Dateien:** `entry/entry-list/entry-list.ts`, `entry-list.html`
-- **Verbundene Services:** `EntryService` (`list()`), Hilfsfunktionen `fuzzyFilter` und `joinNames`
+- **Dateien:** `entry/entry-list/entry-list.ts`, `entry-list.html`, `entry-filter.ts`
+- **Eingebundene Kind-Komponenten:** `EntryFilterSidebar` (`entry-list/entry-filter-sidebar/`)
+- **Verbundene Services:** `EntryService` (`list()`), Hilfsfunktionen `fuzzyFilter`, `joinNames` und `formatNumber`
+
+### Layout
+- Oben über die volle Breite: Überschrift mit Trefferzahl, Suchfeld und (nur unterhalb `lg`) der Button „Filter“.
+- Darunter ab `lg` zwei Spalten: links die Filter-Seitenleiste (`w-64`, `sticky top-20`, bei Bedarf eigener Scrollbereich), rechts Filter-Chips und Kartenraster.
+- Das Kartenraster nutzt `grid-cols-[repeat(auto-fill,minmax(200px,1fr))]` und zeigt so viele Spalten, wie in die verfügbare Breite passen (im Vollbild 6 bis 10).
 
 ### Funktionsweise & interne Logik
 - Beim Öffnen (`ngOnInit`) ruft die Komponente `EntryService.list()` → Go `entry.Service.List` auf und speichert das Ergebnis im Signal `all`. Währenddessen steht `loading` auf `true`.
-- Das berechnete Signal `filtered` verknüpft `all` und den Suchtext `query`: Ist `query` leer, werden alle Einträge gezeigt; andernfalls durchsucht `fuzzyFilter` gleichzeitig **Name, Sorte, Gattung und Farbe** jedes Eintrags.
+- **Filter:** Das Signal `selection` enthält je Feld (`variety`, `genus`, `color`) ein `Set` der gewählten IDs. `options` leitet aus `all` alle tatsächlich verwendeten Werte samt Anzahl ab, alphabetisch sortiert (`filterOptions` in `entry-filter.ts`).
+- **Verknüpfung:** Innerhalb eines Feldes gilt ODER (Rot oder Gelb), zwischen den Feldern UND (Tomate und Rot). Einträge ohne Wert fallen heraus, sobald das Feld gefiltert wird (`matchesSelection`).
+- Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Sorte, Gattung und Farbe**. Alles läuft im Frontend, das Backend ist nicht beteiligt.
+- Filter und Suche bleiben nur erhalten, solange die Seite geöffnet ist.
 
 ### Bedienelemente & Zustände
 | Element / Zustand | Aktion & Verhalten |
 |---|---|
+| **Trefferzahl** neben der Überschrift | Zeigt die Gesamtzahl (`1.115`) bzw. bei aktiver Suche oder Filtern `42 von 1.115`. |
 | **Suchfeld „Suchen“** | Erscheint oben rechts, sobald mindestens ein Eintrag existiert. Jede Eingabe aktualisiert `query` sofort ohne Speicher- oder Suchbutton. |
+| **Button „Filter“** | Nur unterhalb `lg` sichtbar. Blendet die Seitenleiste ein oder aus und zeigt die Zahl aktiver Filter. |
+| **Seitenleiste: Abschnitte „Sorte“, „Gattung“, „Farbe“** | Per Klick auf den Kopf ein-/ausklappbar; der Kopf zeigt die Zahl der gewählten Werte. Jede Liste hat höchstens `max-h-52` und scrollt darüber. Ab mehr als 10 Werten erscheint ein Feld „Filtern“, das die Liste per Fuzzy-Suche eingrenzt. |
+| **Seitenleiste: Wert mit Checkbox** | Klick fügt den Wert hinzu (grün hinterlegt), erneuter Klick entfernt ihn. Rechts steht die Anzahl der Einträge mit diesem Wert. |
+| **Filter-Chips** (z. B. „Farbe: Rot ×“) | Erscheinen über dem Raster, sobald ein Filter aktiv ist. Klick entfernt genau diesen Filter. |
+| **Button „Filter zurücksetzen“** | Neben den Chips und im Leerzustand. Leert alle Filter, die Suche bleibt. |
 | **Button „Ersten Eintrag anlegen“** | Erscheint nur im Leerzustand (wenn `all()` leer ist) und navigiert zu `#/eintraege/neu`. |
 | **Eintragskarte** | Zeigt Cover-Bild (`e.coverUrl`, Lazy-Loading) bzw. den Platzhalter „Kein Bild“, darunter Name und `Sorte · Gattung · Farbe`. Ein Klick auf die Karte führt zu `#/eintraege/:id`. |
-| **Hinweis „Keine Treffer für …“** | Erscheint, wenn Einträge existieren, aber die aktuelle Suche keinen Treffer liefert. |
+| **Hinweis „Keine Einträge für die gewählten Filter gefunden.“** | Erscheint, wenn Filter aktiv sind und nichts passt, mit Button „Filter zurücksetzen“. |
+| **Hinweis „Keine Treffer für …“** | Erscheint, wenn ohne Filter nur die Suche keinen Treffer liefert. |
 
 ---
 
@@ -59,7 +77,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 ### Felder, Buttons und deren Aktionen
 | Element | Was passiert bei Bedienung? |
 |---|---|
-| **Textfeld „Name“** | Pflichtfeld (max. 100 Zeichen). Verlässt man das Feld leer (`blur`), setzt `nameTouched` auf `true` und blendet unter dem Feld „Bitte einen Namen eingeben.“ ein. |
+| **Textfeld „Name“** | Pflichtfeld (max. 200 Zeichen). Verlässt man das Feld leer (`blur`), setzt `nameTouched` auf `true` und blendet unter dem Feld „Bitte einen Namen eingeben.“ ein. |
 | **Comboboxen „Sorte“, „Gattung“, „Farbe“** | Durchsuchen jeweils `catalog().varieties`, `genera` bzw. `colors`. Wählt der Nutzer in der Combobox „… neu anlegen“, feuert das `(create)`-Event → `createCatalogItem(kind, name)` ruft `CatalogService.create(...)` im Backend auf und wählt den neuen Wert direkt im Feld aus. |
 | **Textbereich „Beschreibung“** | Optionaler Freitext für Notizen zum Eintrag. |
 | **Drop-Zone (`<app-image-drop-zone>`)** | Nimmt gedroppte oder per Dialog gewählte Dateipfade entgegen und übergibt sie an `importFiles(paths)` → `ImageService.import(paths)`. Ist noch kein Cover gesetzt, wird das erste Bild automatisch zum Cover (`coverId`). Fehlerhafte Dateien (z. B. falsches Format, > 25 MB) werden in einer roten Box aufgelistet, gültige Dateien trotzdem übernommen. |

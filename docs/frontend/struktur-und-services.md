@@ -21,7 +21,9 @@ frontend/
     │   └── header/                   # Fixierte Kopfleiste mit Hauptnavigation
     ├── entry/
     │   ├── entry.service.ts          # Angular-Service für Einträge
-    │   ├── entry-list/               # Seite „Alle Einträge“ (Kartenraster + Suche)
+    │   ├── entry-list/               # Seite „Alle Einträge“ (Kartenraster, Suche, Filter)
+    │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Optionen, ODER/UND-Abgleich)
+    │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste für Sorte, Gattung, Farbe
     │   ├── entry-detail/             # Seite „Detailansicht“
     │   ├── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
     │   └── entry-table/              # Komponente: Eintrags-Tabelle auf der Verwaltungsseite
@@ -37,7 +39,7 @@ frontend/
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
-        ├── format.ts                 # Datums- und Textformatierung
+        ├── format.ts                 # Datums-, Zahlen- und Textformatierung
         └── errors.ts                 # Fehlertext-Extraktion aus Backend-Fehlern
 ```
 

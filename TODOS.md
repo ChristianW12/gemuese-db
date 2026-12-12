@@ -15,6 +15,7 @@ Prioritäten: `PRIO1` = als Nächstes, `PRIO2` = danach, `PRIO3` = später oder 
 | PRIO2 | Updates: DB-Backup vor Migration | Backup der Datenbank vor jeder Migration anlegen (z. B. `gemuese.db.bak-v0.2.0`), alte Backups nach einer festen Anzahl löschen |
 | PRIO2 | Weitere Eintragsfelder | Zusätzliche Felder festlegen (z. B. Menge, Einheit, Erntedatum, Lagerort) und per neuer Migration ergänzen |
 | PRIO2 | Beziehung Sorte und Gattung | Entscheiden, ob eine Sorte auf ihre Gattung verweisen soll (`varieties.genus_id`) und ob `entries.genus_id` dann entfällt |
+| PRIO2 | Daten-Export & -Import | Export und Import des kompletten Bestands (alle Datenbankdaten inkl. Sorten, Gattungen, Farben sowie alle zugehörigen Bilder, z. B. als ZIP-Archiv) direkt in der App ermöglichen, um den gepflegten Datenbestand einfach sichern, weitergeben und beim eigentlichen Nutzer einspielen zu können |
 | PRIO3 | Etiketten: Druck-Prototyp | Festes Bogenformat mit fester Vorlage über den Druckdialog ausprobieren (CSS in `mm`) und Druckverhalten in Wails v3 unter Windows und Linux prüfen |
 | PRIO3 | Etiketten: Datenmodell & Paket | Bogenformate und Vorlagen in der Datenbank speichern (Tabellen `sheet_formats` und `label_templates`) und neues Paket `internal/label/` anlegen |
 | PRIO3 | Etiketten-Builder | Formular für Bogenformat, Felder, Reihenfolge und Schriftgröße mit Live-Vorschau; Anzahl pro Eintrag und Startposition auf dem Bogen einplanen (Drag-and-Drop-Designer erst später) |
@@ -32,3 +33,4 @@ Prioritäten: `PRIO1` = als Nächstes, `PRIO2` = danach, `PRIO3` = später oder 
 | Bildverwaltung | Bilder per Drag and Drop, Cover-Foto und Aufräumen ungenutzter Bilder umgesetzt |
 | Verwaltungsseite | Seite „Einträge verwalten“ mit Tabelle sowie Pflege von Sorten, Gattungen und Farben |
 | Fuzzy-Suche | Fuzzy-Suche für Sorte, Gattung, Farbe und Eintragsliste eingebaut |
+

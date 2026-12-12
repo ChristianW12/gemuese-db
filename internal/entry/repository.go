@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"gemuese-db/internal/catalog"
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/image"
 )
@@ -14,7 +13,7 @@ import (
 // ErrNotFound is returned when no entry with the given ID exists.
 var ErrNotFound = errors.New("entry not found")
 
-// Repository contains the SQL for the entries table.
+// Repository contains the SQL for entries and their attribute values.
 type Repository struct {
 	db database.DBTX
 }
@@ -29,78 +28,114 @@ func (r *Repository) WithTx(tx *sql.Tx) *Repository {
 	return &Repository{db: tx}
 }
 
-// selectSummary loads entries together with the names of their lookup values
-// (LEFT JOIN, because they are optional) plus cover image and image count.
-const selectSummary = `
-SELECT e.id, e.name, e.updated_at,
-       v.id, v.name,
-       g.id, g.name,
-       c.id, c.name,
+// List returns all entries sorted by name, each with its filled attributes.
+func (r *Repository) List(ctx context.Context) ([]Summary, error) {
+	rows, err := r.db.QueryContext(ctx, `
+SELECT e.id, e.name, e.updated_at, p.id, p.name,
        (SELECT path FROM images WHERE entry_id = e.id AND is_cover = 1),
        (SELECT COUNT(*) FROM images WHERE entry_id = e.id)
 FROM entries e
-LEFT JOIN varieties v ON v.id = e.variety_id
-LEFT JOIN genera    g ON g.id = e.genus_id
-LEFT JOIN colors    c ON c.id = e.color_id`
-
-// List returns all entries, sorted by name.
-func (r *Repository) List(ctx context.Context) ([]Summary, error) {
-	rows, err := r.db.QueryContext(ctx, selectSummary+" ORDER BY e.name COLLATE NOCASE, e.id")
+JOIN plant_types p ON p.id = e.plant_type_id
+ORDER BY e.name COLLATE NOCASE, e.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list entries: %w", err)
 	}
 	defer rows.Close()
 
 	list := []Summary{}
+	index := map[int64]int{}
 	for rows.Next() {
-		var s Summary
-		var v, g, c nullItem
+		s := Summary{Attributes: []AttributeValue{}}
 		var cover sql.NullString
-		err := rows.Scan(&s.ID, &s.Name, &s.UpdatedAt,
-			&v.id, &v.name, &g.id, &g.name, &c.id, &c.name,
-			&cover, &s.ImageCount)
+		err := rows.Scan(&s.ID, &s.Name, &s.UpdatedAt, &s.PlantType.ID, &s.PlantType.Name, &cover, &s.ImageCount)
 		if err != nil {
 			return nil, err
 		}
-		s.Variety, s.Genus, s.Color = v.item(), g.item(), c.item()
 		if cover.Valid {
 			s.CoverURL = image.URLFor(cover.String)
 		}
+		index[s.ID] = len(list)
 		list = append(list, s)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// All values in one query. The join on plant_type_id skips values that
+	// would belong to another type than the entry's current one.
+	valRows, err := r.db.QueryContext(ctx, `
+SELECT v.entry_id, a.id, a.name, a.field_type, COALESCE(o.name, v.value), v.option_id
+FROM entry_attribute_values v
+JOIN entries e ON e.id = v.entry_id
+JOIN attribute_definitions a ON a.id = v.attribute_id AND a.plant_type_id = e.plant_type_id
+LEFT JOIN attribute_options o ON o.id = v.option_id
+ORDER BY v.entry_id, a.sort_order, a.id`)
+	if err != nil {
+		return nil, fmt.Errorf("list attribute values: %w", err)
+	}
+	defer valRows.Close()
+	for valRows.Next() {
+		var entryID int64
+		var v AttributeValue
+		var opt sql.NullInt64
+		if err := valRows.Scan(&entryID, &v.AttributeID, &v.Name, &v.FieldType, &v.Value, &opt); err != nil {
+			return nil, err
+		}
+		v.OptionID = nullInt(opt)
+		if i, ok := index[entryID]; ok {
+			list[i].Attributes = append(list[i].Attributes, v)
+		}
+	}
+	return list, valRows.Err()
 }
 
-// Get returns a single entry without its images (the service adds them).
+// Get returns a single entry with all attributes of its type, without images
+// (the service adds them).
 func (r *Repository) Get(ctx context.Context, id int64) (Entry, error) {
-	var e Entry
-	var v, g, c nullItem
+	e := Entry{Attributes: []AttributeValue{}}
 	err := r.db.QueryRowContext(ctx, `
-SELECT e.id, e.name, e.description, e.created_at, e.updated_at,
-       v.id, v.name, g.id, g.name, c.id, c.name
+SELECT e.id, e.name, e.description, e.created_at, e.updated_at, p.id, p.name
 FROM entries e
-LEFT JOIN varieties v ON v.id = e.variety_id
-LEFT JOIN genera    g ON g.id = e.genus_id
-LEFT JOIN colors    c ON c.id = e.color_id
+JOIN plant_types p ON p.id = e.plant_type_id
 WHERE e.id = ?`, id).Scan(
-		&e.ID, &e.Name, &e.Description, &e.CreatedAt, &e.UpdatedAt,
-		&v.id, &v.name, &g.id, &g.name, &c.id, &c.name)
+		&e.ID, &e.Name, &e.Description, &e.CreatedAt, &e.UpdatedAt, &e.PlantType.ID, &e.PlantType.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, ErrNotFound
 	}
 	if err != nil {
 		return Entry{}, fmt.Errorf("get entry: %w", err)
 	}
-	e.Variety, e.Genus, e.Color = v.item(), g.item(), c.item()
-	return e, nil
+
+	// Every attribute of the type, with the entry's value or empty (LEFT JOIN).
+	rows, err := r.db.QueryContext(ctx, `
+SELECT a.id, a.name, a.field_type, COALESCE(o.name, v.value, ''), v.option_id
+FROM attribute_definitions a
+LEFT JOIN entry_attribute_values v ON v.attribute_id = a.id AND v.entry_id = ?
+LEFT JOIN attribute_options o ON o.id = v.option_id
+WHERE a.plant_type_id = ?
+ORDER BY a.sort_order, a.id`, id, e.PlantType.ID)
+	if err != nil {
+		return Entry{}, fmt.Errorf("get attribute values: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v AttributeValue
+		var opt sql.NullInt64
+		if err := rows.Scan(&v.AttributeID, &v.Name, &v.FieldType, &v.Value, &opt); err != nil {
+			return Entry{}, err
+		}
+		v.OptionID = nullInt(opt)
+		e.Attributes = append(e.Attributes, v)
+	}
+	return e, rows.Err()
 }
 
 // Insert creates a new entry and returns its ID.
 func (r *Repository) Insert(ctx context.Context, in Input, ts string) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
-INSERT INTO entries (name, description, variety_id, genus_id, color_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		in.Name, in.Description, in.VarietyID, in.GenusID, in.ColorID, ts, ts)
+INSERT INTO entries (name, description, plant_type_id, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?)`,
+		in.Name, in.Description, in.PlantTypeID, ts, ts)
 	if err != nil {
 		return 0, fmt.Errorf("insert entry: %w", err)
 	}
@@ -111,16 +146,34 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 func (r *Repository) Update(ctx context.Context, id int64, in Input, ts string) error {
 	res, err := r.db.ExecContext(ctx, `
 UPDATE entries
-SET name = ?, description = ?, variety_id = ?, genus_id = ?, color_id = ?, updated_at = ?
+SET name = ?, description = ?, plant_type_id = ?, updated_at = ?
 WHERE id = ?`,
-		in.Name, in.Description, in.VarietyID, in.GenusID, in.ColorID, ts, id)
+		in.Name, in.Description, in.PlantTypeID, ts, id)
 	if err != nil {
 		return fmt.Errorf("update entry: %w", err)
 	}
 	return requireOneRow(res)
 }
 
-// Delete removes an entry. Its image rows are removed by ON DELETE CASCADE.
+// ReplaceValues deletes all attribute values of the entry and stores the given
+// ones. This also removes values of the old type when the type changed.
+// values must be validated and contain only filled fields.
+func (r *Repository) ReplaceValues(ctx context.Context, entryID int64, values []ValueInput) error {
+	if _, err := r.db.ExecContext(ctx, "DELETE FROM entry_attribute_values WHERE entry_id = ?", entryID); err != nil {
+		return fmt.Errorf("delete attribute values: %w", err)
+	}
+	for _, v := range values {
+		_, err := r.db.ExecContext(ctx, `
+INSERT INTO entry_attribute_values (entry_id, attribute_id, value, option_id) VALUES (?, ?, ?, ?)`,
+			entryID, v.AttributeID, v.Value, v.OptionID)
+		if err != nil {
+			return fmt.Errorf("insert attribute value: %w", err)
+		}
+	}
+	return nil
+}
+
+// Delete removes an entry. Its images and attribute values are removed by ON DELETE CASCADE.
 func (r *Repository) Delete(ctx context.Context, id int64) error {
 	res, err := r.db.ExecContext(ctx, "DELETE FROM entries WHERE id = ?", id)
 	if err != nil {
@@ -129,18 +182,12 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 	return requireOneRow(res)
 }
 
-// nullItem scans the two columns of an optional LEFT JOIN.
-type nullItem struct {
-	id   sql.NullInt64
-	name sql.NullString
-}
-
-// item returns nil when the join found nothing.
-func (n nullItem) item() *catalog.Item {
-	if !n.id.Valid {
+// nullInt turns a nullable column into a pointer (nil = NULL).
+func nullInt(n sql.NullInt64) *int64 {
+	if !n.Valid {
 		return nil
 	}
-	return &catalog.Item{ID: n.id.Int64, Name: n.name.String}
+	return &n.Int64
 }
 
 // requireOneRow returns ErrNotFound when an UPDATE or DELETE matched no row.

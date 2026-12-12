@@ -10,11 +10,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"gemuese-db/internal/catalog"
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/entry"
 	"gemuese-db/internal/image"
 	"gemuese-db/internal/paths"
+	"gemuese-db/internal/schema"
 )
 
 // The built Angular app (frontend/dist) is embedded into the binary.
@@ -41,7 +41,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// 2. Open the database and apply pending migrations.
+	// 2. Open the database and apply pending migrations. Before a migration
+	// changes existing data, a backup is written to the "backups" folder.
 	db, err := database.Open(p.Database)
 	if err != nil {
 		log.Fatal(err)
@@ -51,9 +52,10 @@ func main() {
 	// 3. Create repositories and services.
 	imageStorage := image.NewStorage(p.Images)
 	imageRepo := image.NewRepository(db)
-	catalogService := catalog.NewService(catalog.NewRepository(db))
+	schemaRepo := schema.NewRepository(db)
+	schemaService := schema.NewService(db, schemaRepo)
 	imageService := image.NewService(imageRepo, imageStorage)
-	entryService := entry.NewService(db, entry.NewRepository(db), imageRepo, imageStorage)
+	entryService := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, imageStorage)
 
 	// Remove images left over from a cancelled form or a crash. A failure here
 	// is not critical, so the app starts anyway.
@@ -67,7 +69,7 @@ func main() {
 		Name:        "gemuese-db",
 		Description: "Verwaltung von selbst angebautem Obst und Gemüse",
 		Services: []application.Service{
-			application.NewService(catalogService),
+			application.NewService(schemaService),
 			application.NewService(entryService),
 			application.NewService(imageService),
 		},

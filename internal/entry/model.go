@@ -2,42 +2,67 @@
 package entry
 
 import (
-	"gemuese-db/internal/catalog"
 	"gemuese-db/internal/image"
+	"gemuese-db/internal/schema"
 )
+
+// PlantTypeRef names the type of an entry.
+type PlantTypeRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// AttributeValue is one attribute of an entry together with its value.
+// Value is the stored text for text, number (e.g. "12.5"), date (YYYY-MM-DD)
+// and boolean ("1"/"0"); for select attributes it is the option name and
+// OptionID is set. An empty Value means the field is not filled.
+type AttributeValue struct {
+	AttributeID int64            `json:"attributeId"`
+	Name        string           `json:"name"`
+	FieldType   schema.FieldType `json:"fieldType"`
+	Value       string           `json:"value"`
+	OptionID    *int64           `json:"optionId"`
+}
 
 // Entry is a complete entry including all images, used by the detail view and the form.
 type Entry struct {
-	ID          int64         `json:"id"`
-	Name        string        `json:"name"`
-	Description string        `json:"description"`
-	Variety     *catalog.Item `json:"variety"` // nil when not set
-	Genus       *catalog.Item `json:"genus"`
-	Color       *catalog.Item `json:"color"`
-	Images      []image.Image `json:"images"` // cover first
-	CreatedAt   string        `json:"createdAt"`
-	UpdatedAt   string        `json:"updatedAt"`
+	ID          int64        `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	PlantType   PlantTypeRef `json:"plantType"`
+	// All attributes of the type in sort order, also the empty ones.
+	Attributes []AttributeValue `json:"attributes"`
+	Images     []image.Image    `json:"images"` // cover first
+	CreatedAt  string           `json:"createdAt"`
+	UpdatedAt  string           `json:"updatedAt"`
 }
 
-// Summary is the short form of an entry used by lists and tables.
+// Summary is the short form of an entry used by the card overview and filters.
 type Summary struct {
-	ID         int64         `json:"id"`
-	Name       string        `json:"name"`
-	Variety    *catalog.Item `json:"variety"`
-	Genus      *catalog.Item `json:"genus"`
-	Color      *catalog.Item `json:"color"`
-	CoverURL   string        `json:"coverUrl"` // empty when the entry has no images
-	ImageCount int           `json:"imageCount"`
-	UpdatedAt  string        `json:"updatedAt"`
+	ID        int64        `json:"id"`
+	Name      string       `json:"name"`
+	PlantType PlantTypeRef `json:"plantType"`
+	// Only the filled attributes, in sort order.
+	Attributes []AttributeValue `json:"attributes"`
+	CoverURL   string           `json:"coverUrl"` // empty when the entry has no images
+	ImageCount int              `json:"imageCount"`
+	UpdatedAt  string           `json:"updatedAt"`
+}
+
+// ValueInput is the value of one attribute sent by the form.
+// Select attributes send OptionID, all others send Value. Empty means "not filled".
+type ValueInput struct {
+	AttributeID int64  `json:"attributeId"`
+	Value       string `json:"value"`
+	OptionID    *int64 `json:"optionId"`
 }
 
 // Input is what the form sends when creating or updating an entry.
 type Input struct {
-	Name         string  `json:"name"`
-	Description  string  `json:"description"`
-	VarietyID    *int64  `json:"varietyId"` // nil = not set
-	GenusID      *int64  `json:"genusId"`
-	ColorID      *int64  `json:"colorId"`
-	ImageIDs     []int64 `json:"imageIds"`     // all images the entry should have afterwards
-	CoverImageID *int64  `json:"coverImageId"` // must be one of ImageIDs; nil = first image
+	Name         string       `json:"name"`
+	Description  string       `json:"description"`
+	PlantTypeID  int64        `json:"plantTypeId"` // required
+	Values       []ValueInput `json:"values"`
+	ImageIDs     []int64      `json:"imageIds"`     // all images the entry should have afterwards
+	CoverImageID *int64       `json:"coverImageId"` // must be one of ImageIDs; nil = first image
 }

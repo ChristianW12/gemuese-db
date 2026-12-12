@@ -18,21 +18,25 @@ import (
 	"strconv"
 	"strings"
 
-	"gemuese-db/internal/catalog"
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/entry"
 	"gemuese-db/internal/image"
 	"gemuese-db/internal/paths"
+	"gemuese-db/internal/schema"
 )
+
+// fallbackType is used for rows without a value in the "Sorte" column,
+// because every entry needs a type.
+const fallbackType = "Allgemein"
 
 // Stats summarizes how many records were created during an import run.
 type Stats struct {
-	Entries   int
-	Images    int
-	Varieties int
-	Genera    int
-	Colors    int
-	Skipped   int
+	Entries    int
+	Images     int
+	Types      int // plant types (from the "Sorte" column)
+	Attributes int // select attributes "Farbe" and "Gattung" per type
+	Options    int // values of these attributes
+	Skipped    int
 }
 
 func main() {
@@ -72,30 +76,33 @@ func main() {
 
 	storage := image.NewStorage(targetImages)
 	imageRepo := image.NewRepository(db)
-	catalogSvc := catalog.NewService(catalog.NewRepository(db))
+	schemaRepo := schema.NewRepository(db)
+	schemaSvc := schema.NewService(db, schemaRepo)
 	imageSvc := image.NewService(imageRepo, storage)
-	entrySvc := entry.NewService(db, entry.NewRepository(db), imageRepo, storage)
+	entrySvc := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, storage)
 
 	ctx := context.Background()
 	log.Printf("Importing %q into %s ...", *xlsxPath, targetDB)
 
-	stats, err := importXLSX(ctx, *xlsxPath, catalogSvc, entrySvc, imageSvc, *appendExisting)
+	stats, err := importXLSX(ctx, *xlsxPath, schemaSvc, entrySvc, imageSvc, *appendExisting)
 	if err != nil {
 		log.Fatalf("import failed: %v", err)
 	}
 
 	log.Printf(
-		"Import complete: %d entries, %d images, %d varieties, %d genera, %d colors (%d empty rows skipped)",
-		stats.Entries, stats.Images, stats.Varieties, stats.Genera, stats.Colors, stats.Skipped,
+		"Import complete: %d entries, %d images, %d types, %d attributes, %d options (%d empty rows skipped)",
+		stats.Entries, stats.Images, stats.Types, stats.Attributes, stats.Options, stats.Skipped,
 	)
 }
 
 // importXLSX reads the first worksheet and its drawing anchors from xlsxPath
-// and creates catalog values, image copies, and entries through the domain services.
+// and creates types, attributes, options, image copies, and entries through
+// the domain services. "Sorte" becomes the type; "Farbe" and "Gattung" become
+// select attributes of that type.
 func importXLSX(
 	ctx context.Context,
 	xlsxPath string,
-	catalogSvc *catalog.Service,
+	schemaSvc *schema.Service,
 	entrySvc *entry.Service,
 	imageSvc *image.Service,
 	appendExisting bool,
@@ -138,43 +145,76 @@ func importXLSX(
 		return stats, err
 	}
 
-	// Seed case-insensitive lookup caches with any existing catalog items.
-	cat, err := catalogSvc.All(ctx)
+	// Seed case-insensitive lookup caches with the existing schema.
+	types, err := schemaSvc.ListTypes(ctx)
 	if err != nil {
-		return stats, fmt.Errorf("load catalog: %w", err)
+		return stats, fmt.Errorf("load types: %w", err)
 	}
-	cache := map[catalog.Kind]map[string]int64{
-		catalog.KindVariety: make(map[string]int64, len(cat.Varieties)),
-		catalog.KindGenus:   make(map[string]int64, len(cat.Genera)),
-		catalog.KindColor:   make(map[string]int64, len(cat.Colors)),
-	}
-	for _, it := range cat.Varieties {
-		cache[catalog.KindVariety][strings.ToLower(it.Name)] = it.ID
-	}
-	for _, it := range cat.Genera {
-		cache[catalog.KindGenus][strings.ToLower(it.Name)] = it.ID
-	}
-	for _, it := range cat.Colors {
-		cache[catalog.KindColor][strings.ToLower(it.Name)] = it.ID
+	typeIDs := map[string]int64{}           // type name -> id
+	attrIDs := map[int64]map[string]int64{} // type id -> attribute name -> id
+	optIDs := map[int64]map[string]int64{}  // attribute id -> option name -> id
+	for _, t := range types {
+		typeIDs[strings.ToLower(t.Name)] = t.ID
+		attrIDs[t.ID] = map[string]int64{}
+		for _, a := range t.Attributes {
+			attrIDs[t.ID][strings.ToLower(a.Name)] = a.ID
+			optIDs[a.ID] = map[string]int64{}
+			for _, o := range a.Options {
+				optIDs[a.ID][strings.ToLower(o.Name)] = o.ID
+			}
+		}
 	}
 
-	ensureCatalog := func(kind catalog.Kind, raw string, counter *int) (*int64, error) {
-		name := strings.TrimSpace(raw)
+	// ensureType returns the id of the type, creating it if needed.
+	ensureType := func(name string) (int64, error) {
 		if name == "" {
-			return nil, nil
+			name = fallbackType
 		}
 		key := strings.ToLower(name)
-		if id, ok := cache[kind][key]; ok {
-			return &id, nil
+		if id, ok := typeIDs[key]; ok {
+			return id, nil
 		}
-		item, err := catalogSvc.Create(ctx, kind, name)
+		t, err := schemaSvc.CreateType(ctx, name)
 		if err != nil {
-			return nil, fmt.Errorf("create %s %q: %w", kind, name, err)
+			return 0, fmt.Errorf("create type %q: %w", name, err)
 		}
-		cache[kind][key] = item.ID
-		*counter++
-		id := item.ID
-		return &id, nil
+		typeIDs[key] = t.ID
+		attrIDs[t.ID] = map[string]int64{}
+		stats.Types++
+		return t.ID, nil
+	}
+
+	// selectValue returns the value for a select attribute of the type,
+	// creating attribute and option if needed. Empty values return nil.
+	selectValue := func(typeID int64, attrName, raw string) (*entry.ValueInput, error) {
+		value := strings.TrimSpace(raw)
+		if value == "" {
+			return nil, nil
+		}
+		attrKey := strings.ToLower(attrName)
+		attrID, ok := attrIDs[typeID][attrKey]
+		if !ok {
+			a, err := schemaSvc.CreateAttribute(ctx, typeID, attrName, schema.FieldSelect)
+			if err != nil {
+				return nil, fmt.Errorf("create attribute %q: %w", attrName, err)
+			}
+			attrID = a.ID
+			attrIDs[typeID][attrKey] = attrID
+			optIDs[attrID] = map[string]int64{}
+			stats.Attributes++
+		}
+		optKey := strings.ToLower(value)
+		optID, ok := optIDs[attrID][optKey]
+		if !ok {
+			o, err := schemaSvc.CreateOption(ctx, attrID, value)
+			if err != nil {
+				return nil, fmt.Errorf("create option %q: %w", value, err)
+			}
+			optID = o.ID
+			optIDs[attrID][optKey] = optID
+			stats.Options++
+		}
+		return &entry.ValueInput{AttributeID: attrID, OptionID: &optID}, nil
 	}
 
 	tempDir, err := os.MkdirTemp("", "gemuese-import-*")
@@ -218,17 +258,19 @@ func importXLSX(
 			continue
 		}
 
-		varietyID, err := ensureCatalog(catalog.KindVariety, variety, &stats.Varieties)
+		typeID, err := ensureType(variety)
 		if err != nil {
 			return stats, fmt.Errorf("row %d: %w", rowNum, err)
 		}
-		genusID, err := ensureCatalog(catalog.KindGenus, genus, &stats.Genera)
-		if err != nil {
-			return stats, fmt.Errorf("row %d: %w", rowNum, err)
-		}
-		colorID, err := ensureCatalog(catalog.KindColor, color, &stats.Colors)
-		if err != nil {
-			return stats, fmt.Errorf("row %d: %w", rowNum, err)
+		var attrValues []entry.ValueInput
+		for _, attr := range []struct{ name, value string }{{"Farbe", color}, {"Gattung", genus}} {
+			v, err := selectValue(typeID, attr.name, attr.value)
+			if err != nil {
+				return stats, fmt.Errorf("row %d: %w", rowNum, err)
+			}
+			if v != nil {
+				attrValues = append(attrValues, *v)
+			}
 		}
 
 		imageIDs, err := importRowImages(ctx, files, tempDir, rowNum, mediaPaths, imageSvc)
@@ -239,9 +281,8 @@ func importXLSX(
 		_, err = entrySvc.Create(ctx, entry.Input{
 			Name:        name,
 			Description: description,
-			VarietyID:   varietyID,
-			GenusID:     genusID,
-			ColorID:     colorID,
+			PlantTypeID: typeID,
+			Values:      attrValues,
 			ImageIDs:    imageIDs,
 		})
 		if err != nil {

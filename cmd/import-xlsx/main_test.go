@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gemuese-db/internal/catalog"
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/entry"
 	"gemuese-db/internal/image"
+	"gemuese-db/internal/schema"
 )
 
 func TestImportXLSX(t *testing.T) {
@@ -25,19 +25,21 @@ func TestImportXLSX(t *testing.T) {
 	imagesDir := t.TempDir()
 	storage := image.NewStorage(imagesDir)
 	imageRepo := image.NewRepository(db)
-	catalogSvc := catalog.NewService(catalog.NewRepository(db))
+	schemaRepo := schema.NewRepository(db)
+	schemaSvc := schema.NewService(db, schemaRepo)
 	imageSvc := image.NewService(imageRepo, storage)
-	entrySvc := entry.NewService(db, entry.NewRepository(db), imageRepo, storage)
+	entrySvc := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, storage)
 
 	xlsxPath := filepath.Join(t.TempDir(), "sample.xlsx")
 	writeSampleXLSX(t, xlsxPath)
 
-	stats, err := importXLSX(ctx, xlsxPath, catalogSvc, entrySvc, imageSvc, false)
+	stats, err := importXLSX(ctx, xlsxPath, schemaSvc, entrySvc, imageSvc, false)
 	if err != nil {
 		t.Fatalf("importXLSX: %v", err)
 	}
 
-	if stats.Entries != 2 || stats.Images != 1 || stats.Varieties != 1 || stats.Colors != 1 || stats.Genera != 1 || stats.Skipped != 1 {
+	// One type "Aubergine" with the select attributes "Farbe" and "Gattung", one option each.
+	if stats.Entries != 2 || stats.Images != 1 || stats.Types != 1 || stats.Attributes != 2 || stats.Options != 2 || stats.Skipped != 1 {
 		t.Fatalf("unexpected stats: %+v", stats)
 	}
 
@@ -48,9 +50,14 @@ func TestImportXLSX(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("got %d entries, want 2", len(entries))
 	}
+	first := entries[0] // "Aubergine Black Beauty" sorts first
+	if first.PlantType.Name != "Aubergine" || len(first.Attributes) != 2 ||
+		first.Attributes[0].Value != "Violett" || first.Attributes[1].Value != "Solanum" {
+		t.Errorf("unexpected first entry: %+v", first)
+	}
 
 	// Importing again without -append must refuse to duplicate data.
-	if _, err := importXLSX(ctx, xlsxPath, catalogSvc, entrySvc, imageSvc, false); err == nil {
+	if _, err := importXLSX(ctx, xlsxPath, schemaSvc, entrySvc, imageSvc, false); err == nil {
 		t.Fatal("expected error when importing into non-empty database without append")
 	}
 }

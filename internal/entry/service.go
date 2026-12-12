@@ -6,17 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/image"
+	"gemuese-db/internal/schema"
 )
 
 const (
 	maxNameLength        = 200
 	maxDescriptionLength = 25000
+	maxValueLength       = 1000 // text attributes
 )
 
 // Service is the API the frontend uses for entries.
@@ -24,14 +28,16 @@ const (
 type Service struct {
 	db      *sql.DB
 	repo    *Repository
+	schema  *schema.Repository
 	images  *image.Repository
 	storage *image.Storage
 }
 
 // NewService creates the entry service. It needs the database handle to run
-// transactions, and the image repository and storage to link and delete images.
-func NewService(db *sql.DB, repo *Repository, images *image.Repository, storage *image.Storage) *Service {
-	return &Service{db: db, repo: repo, images: images, storage: storage}
+// transactions, the schema repository to validate attribute values, and the
+// image repository and storage to link and delete images.
+func NewService(db *sql.DB, repo *Repository, schemaRepo *schema.Repository, images *image.Repository, storage *image.Storage) *Service {
+	return &Service{db: db, repo: repo, schema: schemaRepo, images: images, storage: storage}
 }
 
 // List returns all entries in short form for lists and tables.
@@ -55,18 +61,22 @@ func (s *Service) Get(ctx context.Context, id int64) (Entry, error) {
 	return e, nil
 }
 
-// Create saves a new entry and links the given images to it.
+// Create saves a new entry with its attribute values and links the given images to it.
 func (s *Service) Create(ctx context.Context, in Input) (Entry, error) {
-	in, err := clean(in)
+	in, err := s.prepare(ctx, in)
 	if err != nil {
 		return Entry{}, err
 	}
 
 	var id int64
-	// Entry and image links are saved together: either both succeed or nothing changes.
+	// Entry, values and image links are saved together: either all succeed or nothing changes.
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		repo := s.repo.WithTx(tx)
 		var err error
-		if id, err = s.repo.WithTx(tx).Insert(ctx, in, now()); err != nil {
+		if id, err = repo.Insert(ctx, in, now()); err != nil {
+			return err
+		}
+		if err := repo.ReplaceValues(ctx, id, in.Values); err != nil {
 			return err
 		}
 		return s.linkImages(ctx, tx, id, in)
@@ -79,15 +89,21 @@ func (s *Service) Create(ctx context.Context, in Input) (Entry, error) {
 }
 
 // Update saves changes to an entry. Images missing from in.ImageIDs are deleted.
+// All attribute values are replaced, so changing the type removes the values
+// of the old type.
 func (s *Service) Update(ctx context.Context, id int64, in Input) (Entry, error) {
-	in, err := clean(in)
+	in, err := s.prepare(ctx, in)
 	if err != nil {
 		return Entry{}, err
 	}
 
 	var removed []string
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.repo.WithTx(tx).Update(ctx, id, in, now()); err != nil {
+		repo := s.repo.WithTx(tx)
+		if err := repo.Update(ctx, id, in, now()); err != nil {
+			return err
+		}
+		if err := repo.ReplaceValues(ctx, id, in.Values); err != nil {
 			return err
 		}
 		// Delete images the user removed in the form and remember their files.
@@ -147,6 +163,110 @@ func (s *Service) linkImages(ctx context.Context, tx *sql.Tx, entryID int64, in 
 	return s.images.WithTx(tx).AssignToEntry(ctx, entryID, in.ImageIDs, cover)
 }
 
+// prepare validates the base fields and the attribute values of in.
+func (s *Service) prepare(ctx context.Context, in Input) (Input, error) {
+	in, err := clean(in)
+	if err != nil {
+		return in, err
+	}
+	in.Values, err = s.cleanValues(ctx, in.PlantTypeID, in.Values)
+	return in, err
+}
+
+// cleanValues checks that the type exists and every value belongs to one of
+// its attributes and fits the attribute's field type. It returns only the
+// filled values in normalized form; empty fields are dropped.
+func (s *Service) cleanValues(ctx context.Context, typeID int64, values []ValueInput) ([]ValueInput, error) {
+	if typeID == 0 {
+		return nil, errors.New("Bitte eine Obst-/Gemüse-Art wählen")
+	}
+	if _, err := s.schema.TypeName(ctx, typeID); err != nil {
+		if errors.Is(err, schema.ErrNotFound) {
+			return nil, errors.New("Die gewählte Art existiert nicht mehr. Bitte neu auswählen.")
+		}
+		return nil, err
+	}
+
+	attrs, err := s.schema.Attributes(ctx, typeID)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]schema.Attribute, len(attrs))
+	for _, a := range attrs {
+		byID[a.ID] = a
+	}
+
+	out := []ValueInput{}
+	seen := map[int64]bool{}
+	for _, v := range values {
+		a, ok := byID[v.AttributeID]
+		if !ok || seen[v.AttributeID] {
+			return nil, errors.New("Die Eigenschaften passen nicht zur gewählten Art. Bitte die Seite neu laden.")
+		}
+		seen[v.AttributeID] = true
+
+		clean, filled, err := cleanValue(a, v)
+		if err != nil {
+			return nil, err
+		}
+		if filled {
+			out = append(out, clean)
+		}
+	}
+	return out, nil
+}
+
+// cleanValue validates a single value against its attribute.
+// filled is false when the field is empty and nothing should be stored.
+func cleanValue(a schema.Attribute, v ValueInput) (clean ValueInput, filled bool, err error) {
+	clean = ValueInput{AttributeID: a.ID}
+
+	if a.FieldType == schema.FieldSelect {
+		if v.OptionID == nil {
+			return clean, false, nil
+		}
+		for _, o := range a.Options {
+			if o.ID == *v.OptionID {
+				clean.OptionID = &o.ID
+				return clean, true, nil
+			}
+		}
+		return clean, false, fmt.Errorf("Der Auswahlwert für „%s“ existiert nicht mehr. Bitte neu auswählen.", a.Name)
+	}
+
+	value := strings.TrimSpace(v.Value)
+	if value == "" {
+		return clean, false, nil
+	}
+
+	switch a.FieldType {
+	case schema.FieldText:
+		if len([]rune(value)) > maxValueLength {
+			return clean, false, fmt.Errorf("„%s“ darf höchstens %d Zeichen lang sein", a.Name, maxValueLength)
+		}
+	case schema.FieldNumber:
+		// A German decimal comma is accepted and stored as a dot.
+		f, err := strconv.ParseFloat(strings.ReplaceAll(value, ",", "."), 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return clean, false, fmt.Errorf("„%s“ muss eine Zahl sein", a.Name)
+		}
+		value = strconv.FormatFloat(f, 'f', -1, 64)
+	case schema.FieldDate:
+		if _, err := time.Parse(time.DateOnly, value); err != nil {
+			return clean, false, fmt.Errorf("„%s“ muss ein gültiges Datum sein", a.Name)
+		}
+	case schema.FieldBoolean:
+		if value != "1" && value != "0" {
+			return clean, false, fmt.Errorf("„%s“ muss Ja oder Nein sein", a.Name)
+		}
+	default:
+		return clean, false, fmt.Errorf("unknown field type %q", a.FieldType)
+	}
+
+	clean.Value = value
+	return clean, true, nil
+}
+
 // clean trims the text fields and validates the input.
 func clean(in Input) (Input, error) {
 	in.Name = strings.TrimSpace(in.Name)
@@ -182,7 +302,9 @@ func friendlyError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return errors.New("Der Eintrag existiert nicht mehr")
 	case strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
-		return errors.New("Sorte, Gattung oder Farbe existiert nicht mehr. Bitte neu auswählen.")
+		return errors.New("Die Art oder ein Auswahlwert existiert nicht mehr. Bitte neu auswählen.")
+	case strings.Contains(err.Error(), "plant_type_id is required"):
+		return errors.New("Bitte eine Obst-/Gemüse-Art wählen")
 	}
 	return err
 }

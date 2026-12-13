@@ -1,2 +1,32 @@
-# gemuese-db
-Desktop Anwendung, welche es ermöglicht Gemüse und andere Arten anzulegen und verwalten
+# Gemüse-DB
+
+Desktop-Anwendung zur Verwaltung des Bestands von selbst angebautem Obst und Gemüse. Jede Sorte bekommt einen Eintrag mit Bildern, Beschreibung und eigenen Eigenschaften, den man durchsuchen, filtern und als verfügbar oder nicht verfügbar markieren kann. Die App läuft lokal auf dem eigenen Rechner, ohne Konto und ohne Internetverbindung.
+
+![Alle Einträge: Kartenübersicht mit Suche und Filtern](docs/screenshots/alle-eintraege.png)
+
+## Aufbau
+
+Die App besteht aus drei Bereichen, erreichbar über die Kopfleiste:
+
+- **Alle Einträge:** Die Übersicht aller Einträge als Karten mit Cover-Foto. Mit Suche, Filtern und einem Schalter für die Verfügbarkeit. Ein Klick auf eine Karte öffnet die Detailansicht.
+- **Neuer Eintrag:** Das Formular zum Anlegen und Bearbeiten eines Eintrags.
+- **Arten & Schema:** Hier legst du fest, welche Obst- und Gemüse-Arten es gibt und welche Eigenschaften die Einträge jeder Art haben.
+
+![Neuer Eintrag: Formular mit Art, Verfügbarkeit, Beschreibung und Bildern](docs/screenshots/neuer-eintrag.png)
+
+## Was man damit machen kann
+
+- Einträge mit Name, Art, Beschreibung und beliebig vielen Bildern anlegen, bearbeiten und löschen. Die Bilder lassen sich per Drag and Drop hineinziehen, eines davon ist das Cover.
+- Festhalten, ob ein Eintrag verfügbar ist. Auf der Karte zeigt das ein grüner Haken oder ein rotes Kreuz.
+- Pro Art eigene Eigenschaften definieren, z. B. Farbe oder Gattung, als Auswahl, Text, Zahl, Datum oder Ja/Nein.
+- Den ganzen Bestand durchsuchen und nach Art und Eigenschaften filtern.
+
+## Dokumentation
+
+Wie die App technisch aufgebaut ist und wie man sie weiterentwickelt, steht in [`docs/`](docs/):
+
+- [Architektur](docs/architektur.md)
+- [Datenmodell](docs/datenmodell.md)
+- [Backend](docs/backend/struktur.md) und [Fachpakete](docs/backend/fachpakete.md)
+- [Frontend: Struktur](docs/frontend/struktur-und-services.md) und [Seiten und Komponenten](docs/frontend/seiten-und-komponenten.md)
+- [Geplante Auto-Updates](docs/updates.md)

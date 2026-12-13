@@ -6,7 +6,6 @@ Prioritäten: `PRIO1` = als Nächstes, `PRIO2` = danach, `PRIO3` = später oder 
 
 | Prio | Titel | Beschreibung |
 | --- | --- | --- |
-| PRIO1 | Aktuellen Stand testen & committen | App mit `wails3 dev` neu starten, Einträge, Bilder per Drag and Drop, Cover, „Arten & Schema“ (Arten, Spalten, Auswahlwerte), Filter und Löschen durchgehen, danach die Änderungen committen |
 | PRIO1 | Updates: Release-Zugriff festlegen | Weg A (öffentliches Release-Repo, ohne Token) oder Weg B (privates Repo mit Token) wählen und Entscheidung in `docs/updates.md` eintragen |
 | PRIO1 | Updates: Versionsnummer einbauen | Per `-ldflags "-X main.version=…"` setzen und in der Oberfläche anzeigen; ohne Tag gebaute Versionen heißen `dev` und suchen nicht nach Updates |
 | PRIO1 | Updates: Release-Workflow anlegen | GitHub-Actions-Workflow `.github/workflows/release.yml` einrichten: bei Tag `v*` für Windows bauen, SHA-256-Prüfsumme erzeugen und als Release veröffentlichen |

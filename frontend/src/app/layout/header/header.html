@@ -5,6 +5,47 @@
     >
 
     <nav class="flex items-center gap-1 text-sm">
+      <!-- Shown only when a newer version exists. The user decides when to install. -->
+      @if (update.info(); as info) {
+        @if (info.available) {
+          @switch (update.state()) {
+            @case ('installed') {
+              <span role="status" class="mr-3 text-xs text-stone-600">
+                Update installiert. Es ist beim nächsten Start der App aktiv.
+              </span>
+            }
+            @case ('installing') {
+              <button
+                type="button"
+                disabled
+                class="mr-3 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-stone-500"
+              >
+                Wird heruntergeladen ...
+              </button>
+            }
+            @default {
+              @if (update.error()) {
+                <span
+                  role="alert"
+                  class="mr-2 max-w-72 truncate text-xs text-red-700"
+                  [title]="update.error()"
+                  >{{ update.error() }}</span
+                >
+              }
+              <button
+                type="button"
+                (click)="update.install()"
+                [title]="
+                  'Version ' + info.version + ' ist verfügbar (aktuell: ' + info.current + ')'
+                "
+                class="mr-3 rounded-md border border-green-700 bg-white px-3 py-1.5 font-medium text-green-800 hover:bg-green-50"
+              >
+                Update herunterladen
+              </button>
+            }
+          }
+        }
+      }
       <!-- routerLinkActive adds the green highlight to the current page -->
       <a
         routerLink="/eintraege"

@@ -15,12 +15,16 @@ import (
 	"gemuese-db/internal/image"
 	"gemuese-db/internal/paths"
 	"gemuese-db/internal/schema"
+	"gemuese-db/internal/update"
 )
 
 // The built Angular app (frontend/dist) is embedded into the binary.
 //
 //go:embed all:frontend/dist
 var assets embed.FS
+
+// version is set at build time via -ldflags "-X main.version=..."
+var version = "dev"
 
 // filesDroppedEvent carries the paths of files dropped onto the window to the frontend.
 const filesDroppedEvent = "files-dropped"
@@ -56,6 +60,13 @@ func main() {
 	schemaService := schema.NewService(db, schemaRepo)
 	imageService := image.NewService(imageRepo, imageStorage)
 	entryService := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, imageStorage)
+	updateService := update.NewService(version)
+
+	// Remove the old program file an earlier update left next to this one.
+	// A failure here is not critical either.
+	if err := update.CleanupLeftovers(); err != nil {
+		log.Printf("update cleanup: %v", err)
+	}
 
 	// Remove images left over from a cancelled form or a crash. A failure here
 	// is not critical, so the app starts anyway.
@@ -72,6 +83,7 @@ func main() {
 			application.NewService(schemaService),
 			application.NewService(entryService),
 			application.NewService(imageService),
+			application.NewService(updateService),
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),

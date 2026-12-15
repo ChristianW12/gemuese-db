@@ -7,7 +7,7 @@ Dieses Dokument beschreibt alle Seiten und wiederverwendbaren Komponenten der Ob
 ## 1. Rahmen & Navigation: `App` und `Header`
 
 - **Dateien:** `app.ts` / `app.html` sowie `layout/header/header.ts` / `header.html`
-- **Verbundene Services:** Angular `Router` (`RouterLink`, `RouterLinkActive`)
+- **Verbundene Services:** Angular `Router` (`RouterLink`, `RouterLinkActive`), `UpdateService`
 
 ### Aufbau und Bedienelemente
 Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fensterrand sichtbar; darunter rendert `<router-outlet />` die jeweils aktive Seite.
@@ -17,6 +17,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | Element in der Kopfleiste | Typ | Aktion & Logik |
 |---|---|---|
 | **Gemüse-DB** (links) | Link (`routerLink="/eintraege"`) | Springt jederzeit zurück zur Startseite mit allen Einträgen. |
+| **Update herunterladen** | Button (links vor den Nav-Links) | Erscheint nur, wenn beim Start ein neueres Release gefunden wurde (`UpdateService.info().available`). Der Tooltip nennt die neue und die aktuelle Version. Ein Klick ruft `UpdateService.install()` auf: Der Button zeigt „Wird heruntergeladen ...“, danach „Update installiert. Es ist beim nächsten Start der App aktiv.“ Die laufende App wird nicht neu gestartet. Bei einem Fehler steht die Meldung (z. B. falsche Prüfsumme) rot daneben und der Button bleibt für einen neuen Versuch. Ohne Internet oder bei lokalen `dev`-Builds erscheint nichts. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
 | **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
 | **Neuer Eintrag** | Primär-Button (`routerLink="/eintraege/neu"`) | Öffnet direkt das leere Eintragsformular. |

@@ -6,7 +6,7 @@ Dieses Dokument beschreibt den technischen Aufbau des Angular-Frontends, das Rou
 
 - **Framework:** Angular 22 mit Standalone Components (`@Component` ohne `NgModule`) und reaktiven **Signals** (`signal`, `computed`, `effect`, `input`, `output`, `model`).
 - **Styling:** Tailwind CSS 4. Ruhige `stone`-Grautöne für Flächen, Rahmen und Text; `green-700` ausschließlich für Primäraktionen und aktive Zustände; `red-700` für destruktive Bestätigungen und Fehlermeldungen.
-- **Backend-Zugriff:** Ausschließlich über drei Angular-Services (`EntryService`, `SchemaService`, `ImageService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
+- **Backend-Zugriff:** Ausschließlich über vier Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
 
 ## Ordnerstruktur
 
@@ -33,6 +33,8 @@ frontend/
     │   ├── schema.service.ts         # Angular-Service + geteilter Signal-State für Arten und Spalten
     │   ├── schema-messages.ts        # Texte für Löschdialoge und Ausfüll-Angaben
     │   └── schema-page/              # Seite „Arten & Schema“ (Generator)
+    ├── update/
+    │   └── update.service.ts         # Angular-Service: Update prüfen und installieren
     ├── image/
     │   ├── image.service.ts          # Angular-Service für Bildimport, Dateidialog & File-Drop-Event
     │   └── image-drop-zone/          # Komponente: Drag-and-Drop-Fläche + Dateiauswahl-Button
@@ -87,7 +89,14 @@ Verbindet die UI mit `gemuese-db/internal/schema.Service` und hält einen **zent
 - Exportiert `FieldType`, `FIELD_TYPE_LABELS` (deutsche Namen wie „Auswahl“) und `FIELD_TYPES` (Reihenfolge im Auswahlfeld).
 - **Wirkung:** Generator-Seite, Formular und Startseite lesen dasselbe `types`-Signal. Eine im Formular neu angelegte Art oder ein neuer Auswahlwert ist dadurch sofort überall vorhanden.
 
-### 3. `ImageService` (`image/image.service.ts`)
+### 3. `UpdateService` (`update/update.service.ts`)
+Verbindet die UI mit `gemuese-db/internal/update.Service` (Aufbau und Regeln: [backend/fachpakete.md](../backend/fachpakete.md)):
+- Signale: `info` (Ergebnis der Prüfung, anfangs `null`), `state` (`idle`, `installing`, `installed`, `error`) und `error` (deutsche Meldung).
+- `check()` → `UpdateApi.Check()`: Läuft einmal beim Start aus dem `Header`. Ein Fehler (z. B. keine Verbindung) wird nur in die Konsole geschrieben und stört die App nicht.
+- `install()` → `UpdateApi.Install()`: Setzt `state` auf `installing`, danach `installed` oder `error`. Ein zweiter Klick während des Downloads wird ignoriert.
+- **Wirkung:** Die Kopfleiste zeigt den Button nur, wenn `info().available` wahr ist.
+
+### 4. `ImageService` (`image/image.service.ts`)
 Verbindet die UI mit `gemuese-db/internal/image.Service` sowie der `@wailsio/runtime`:
 - `import(paths)` → `ImageApi.Import(paths)`: Kopiert die übergebenen Dateipfade in den App-Bilderordner und gibt `{ images, errors }` zurück.
 - `discard(ids)` → `ImageApi.Discard(ids)`: Verwirft noch nicht gespeicherte Bilder (überspringt den Backend-Aufruf, wenn `ids` leer ist).

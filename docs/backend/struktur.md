@@ -33,6 +33,13 @@ gemuese-db/
     │   ├── repository.go
     │   ├── repository_test.go
     │   └── service.go
+    ├── update/              # Neue Version bei GitHub prüfen und installieren
+    │   ├── version.go
+    │   ├── release.go
+    │   ├── replace.go
+    │   ├── service.go
+    │   ├── version_test.go
+    │   └── service_test.go
     └── image/               # Bilddateien, HTTP-Auslieferung und Zuordnung
         ├── model.go
         ├── repository.go
@@ -50,6 +57,7 @@ main.go
   │       └───► schema ──┘
   ├──► schema
   ├──► image
+  ├──► update
   ├──► database
   └──► paths
 ```
@@ -60,7 +68,7 @@ main.go
 
 ## Aufbau eines Fachpakets (3-Schichten-Muster)
 
-`schema`, `entry` und `image` folgen einheitlich demselben Aufbau:
+`schema`, `entry` und `image` folgen einheitlich demselben Aufbau (`update` hat keine Datenbank und weicht davon ab):
 
 | Datei | Aufgabe | Kennt |
 |---|---|---|
@@ -74,10 +82,10 @@ main.go
 
 1. **Pfade auflösen (`paths.Resolve`):** Ermittelt das Datenverzeichnis und legt fehlende Ordner an.
 2. **Datenbank öffnen (`database.Open`):** Öffnet die SQLite-Datei, sichert sie bei ausstehenden Migrationen und führt diese aus.
-3. **Services aufbauen:** Erzeugt `image.Storage`, die Repositories sowie `schema.Service`, `image.Service` und `entry.Service`.
-4. **Aufräumen (`image.CleanupUnassigned`):** Entfernt verwaiste Bildimporte (z. B. nach einem abgebrochenen Formular oder Absturz). Ein Fehler hier wird nur geloggt und blockiert den Start nicht.
+3. **Services aufbauen:** Erzeugt `image.Storage`, die Repositories sowie `schema.Service`, `image.Service`, `entry.Service` und `update.Service` (mit der beim Bauen gesetzten Version).
+4. **Aufräumen:** `update.CleanupLeftovers` entfernt die alte Programmdatei eines früheren Updates, `image.CleanupUnassigned` verwaiste Bildimporte (z. B. nach einem abgebrochenen Formular oder Absturz). Ein Fehler hier wird nur geloggt und blockiert den Start nicht.
 5. **Wails konfigurieren:**
-   - Registriert `schemaService`, `entryService` und `imageService` für die Binding-Generierung.
+   - Registriert `schemaService`, `entryService`, `imageService` und `updateService` für die Binding-Generierung.
    - Hängt `imageMiddleware` vor den eingebetteten Angular-Asset-Server (`frontend/dist`), sodass `/images/<dateiname>` direkt aus dem lokalen Bilderordner geladen wird.
    - Registriert das typisierte Event `files-dropped` (`[]string`).
 6. **Fenster öffnen:** Startet das Hauptfenster (`1200×800`, Hintergrund `stone-50`, `EnableFileDrop: true`) und leitet native `WindowFilesDropped`-Ereignisse als `files-dropped` an das Frontend weiter.

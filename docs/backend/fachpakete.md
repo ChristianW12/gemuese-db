@@ -1,6 +1,6 @@
 # Backend: Fachpakete und Services
 
-Dieses Dokument beschreibt die drei fachlichen Go-Pakete `schema`, `entry` und `image`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
+Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image` und `update`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
 
 ---
 
@@ -86,3 +86,50 @@ Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attrib
 ### Warum Datei-Löschungen immer nach dem DB-Commit passieren
 
 Würde eine Bilddatei vor dem Commit gelöscht und die Transaktion schlüge danach fehl, stünde in der Datenbank ein Verweis auf ein fehlendes Bild. Durch das Löschen **nach** dem Commit bleibt die Datenbank immer konsistent — sollte das Löschen der Datei im Ausnahmefall scheitern, räumt `image.CleanupUnassigned` die verwaiste Datei beim nächsten App-Start automatisch weg.
+
+---
+
+## `update` – Neue Version prüfen und installieren
+
+Prüft, ob GitHub ein neueres Release der App anbietet, und tauscht auf Wunsch die Programmdatei aus. Das Repository ist öffentlich, deshalb braucht die Abfrage keinen Token. Das Paket hängt von keinem anderen Paket unter `internal/` ab und benutzt nur die Standardbibliothek.
+
+### Vertrag mit dem Release-Workflow
+
+Der Workflow `.github/workflows/release.yml` veröffentlicht je Version ein Release mit diesen Dateien. Der Updater verlässt sich auf genau diese Namen:
+
+| Datei im Release | Inhalt |
+|---|---|
+| `gemuese-db-windows-amd64.exe` | Programm für Windows |
+| `gemuese-db-linux-amd64` | Programm für Linux |
+| `checksums.sha256` | Je Programmdatei eine Zeile `<SHA-256>  <Dateiname>` |
+
+- Das Tag heißt `v<Version>` (aus der Datei `VERSION`) und wird beim Bauen als `main.version` in die Programmdatei geschrieben. Lokale Builds tragen `dev` und prüfen nie auf Updates.
+- Für andere Systeme oder Architekturen wird kein Programm gebaut. Dort ist die Update-Funktion aus.
+- Unter Windows ist der Weg getestet. Unter Linux gilt dieselbe Logik, sie wurde dort aber noch nicht ausprobiert.
+
+### Exportierte Service-Methoden (`update.Service`)
+
+| Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
+|---|---|---|
+| `Check(ctx)` | `UpdateService.check()` (`Header`, einmal beim Start) | Fragt `releases/latest` ab (15 Sekunden Zeitlimit) und vergleicht das Tag mit der eigenen Version. Liefert `Info { available, version, current, notes }`. Bei `dev`, nach einer Installation und ohne veröffentlichtes Release ist `available` false und es gibt keinen Fehler. |
+| `Install(ctx)` | `UpdateService.install()` (Button „Update herunterladen“) | Lädt die Prüfsummen und das Programm, prüft die Summe und tauscht die Programmdatei aus (siehe unten). Läuft nie ungefragt, nur nach dem Klick. |
+
+### Ablauf von `Install`
+
+1. Das neueste Release erneut abfragen. Es muss neuer sein als die eigene Version.
+2. `checksums.sha256` laden und die Zeile für die eigene Programmdatei suchen. Fehlt sie, bricht der Vorgang ab.
+3. Das Programm neben die laufende Datei laden (`<Programm>.new`, gleicher Ordner, weil ein Umbenennen nur auf demselben Laufwerk geht). Die SHA-256-Summe wächst beim Schreiben mit (`io.MultiWriter`), die Datei wird nur einmal gelesen. Stimmt sie nicht, wird die `.new`-Datei gelöscht.
+4. Tauschen (`swap`): Die laufende Datei wird in `<Programm>.old` umbenannt, die neue nimmt ihren Namen an. Unter Windows lässt sich eine laufende `.exe` nicht überschreiben, aber umbenennen. Schlägt der zweite Schritt fehl, kommt die alte Datei zurück. Die App bleibt so nie ohne Programmdatei.
+5. Die laufende App wird **nicht** neu gestartet und läuft unverändert weiter. Die neue Version startet beim nächsten Öffnen. Dabei laufen auch neue Datenbank-Migrationen, mit automatischem Backup davor.
+
+### Weitere Regeln
+
+- **Aufräumen:** `update.CleanupLeftovers()` löscht beim Start in `main.go` übrig gebliebene `.old`- und `.new`-Dateien. Ein Fehler wird nur geloggt.
+- **Nur ein Update pro Sitzung:** Nach einer Installation melden `Check` und `Install` nichts Neues mehr, bis die App neu gestartet wurde. Sonst würde ein zweiter Tausch die noch laufende `.old`-Datei überschreiben wollen.
+- **Eine Installation gleichzeitig:** Ein zweiter Aufruf während des Downloads wird abgelehnt.
+- **Größenlimit:** Der Download wird bei 300 MB abgebrochen.
+- **Fehlermeldungen** sind deutsch, weil das Frontend sie direkt anzeigt.
+
+### Testbarkeit
+
+Die Adresse der GitHub-API, die Programmdatei und der Dateiname im Release sind Felder des Service. Die Tests (`service_test.go`) setzen dafür einen `httptest.Server` ein, der GitHub nachspielt, und eine Programmdatei in einem Temp-Ordner. Geprüft werden unter anderem das Erkennen neuerer, gleicher und älterer Versionen, `dev`, ein fehlendes Release, ein erfolgreicher Tausch samt `.old`-Datei, eine falsche Prüfsumme (nichts darf sich ändern) und der Rollback.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gemuese-db/internal/database"
@@ -416,5 +417,56 @@ func TestAvailabilityIsStoredAndListed(t *testing.T) {
 	no, err = f.svc.Update(f.ctx, no.ID, Input{Name: "Roma", PlantTypeID: tomato.ID, Available: true})
 	if err != nil || !no.Available {
 		t.Fatalf("after update: available %v (%v), want true", no.Available, err)
+	}
+}
+
+func TestNumberIsStoredTrimmedAndListed(t *testing.T) {
+	f := newFixture(t)
+	tomato := f.newType(t, "Tomate")
+
+	// Leading/trailing whitespace is trimmed; duplicates and empty values are allowed.
+	first, err := f.svc.Create(f.ctx, Input{Name: "Ochsenherz", Number: " T-01 ", PlantTypeID: tomato.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.svc.Create(f.ctx, Input{Name: "Roma", Number: "T-01", PlantTypeID: tomato.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := f.svc.Create(f.ctx, Input{Name: "Cherry", PlantTypeID: tomato.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Number != "T-01" || second.Number != "T-01" || empty.Number != "" {
+		t.Fatalf("got numbers %q, %q, %q", first.Number, second.Number, empty.Number)
+	}
+
+	// The list carries the number so the frontend can search by it.
+	list, err := f.svc.List(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range list {
+		got[s.Name] = s.Number
+	}
+	if got["Ochsenherz"] != "T-01" || got["Roma"] != "T-01" || got["Cherry"] != "" {
+		t.Errorf("list numbers: %v", got)
+	}
+
+	// An update can change or clear the number.
+	updated, err := f.svc.Update(f.ctx, first.ID, Input{Name: "Ochsenherz", Number: "  T-02  ", PlantTypeID: tomato.ID})
+	if err != nil || updated.Number != "T-02" {
+		t.Fatalf("after update: number %q (%v), want T-02", updated.Number, err)
+	}
+	cleared, err := f.svc.Update(f.ctx, first.ID, Input{Name: "Ochsenherz", Number: "   ", PlantTypeID: tomato.ID})
+	if err != nil || cleared.Number != "" {
+		t.Fatalf("after clear: number %q (%v), want empty", cleared.Number, err)
+	}
+
+	// Numbers longer than the limit are rejected.
+	tooLong := strings.Repeat("a", maxNumberLength+1)
+	if _, err := f.svc.Create(f.ctx, Input{Name: "Lang", Number: tooLong, PlantTypeID: tomato.ID}); err == nil {
+		t.Error("expected an error for a number exceeding max length")
 	}
 }

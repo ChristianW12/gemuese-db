@@ -31,7 +31,7 @@ func (r *Repository) WithTx(tx *sql.Tx) *Repository {
 // List returns all entries sorted by name, each with its filled attributes.
 func (r *Repository) List(ctx context.Context) ([]Summary, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT e.id, e.name, e.updated_at, e.available, p.id, p.name,
+SELECT e.id, e.name, e.number, e.updated_at, e.available, p.id, p.name,
        (SELECT path FROM images WHERE entry_id = e.id AND is_cover = 1),
        (SELECT COUNT(*) FROM images WHERE entry_id = e.id)
 FROM entries e
@@ -47,7 +47,7 @@ ORDER BY e.name COLLATE NOCASE, e.id`)
 	for rows.Next() {
 		s := Summary{Attributes: []AttributeValue{}}
 		var cover sql.NullString
-		err := rows.Scan(&s.ID, &s.Name, &s.UpdatedAt, &s.Available, &s.PlantType.ID, &s.PlantType.Name, &cover, &s.ImageCount)
+		err := rows.Scan(&s.ID, &s.Name, &s.Number, &s.UpdatedAt, &s.Available, &s.PlantType.ID, &s.PlantType.Name, &cover, &s.ImageCount)
 		if err != nil {
 			return nil, err
 		}
@@ -94,11 +94,11 @@ ORDER BY v.entry_id, a.sort_order, a.id`)
 func (r *Repository) Get(ctx context.Context, id int64) (Entry, error) {
 	e := Entry{Attributes: []AttributeValue{}}
 	err := r.db.QueryRowContext(ctx, `
-SELECT e.id, e.name, e.description, e.created_at, e.updated_at, e.available, p.id, p.name
+SELECT e.id, e.name, e.number, e.description, e.created_at, e.updated_at, e.available, p.id, p.name
 FROM entries e
 JOIN plant_types p ON p.id = e.plant_type_id
 WHERE e.id = ?`, id).Scan(
-		&e.ID, &e.Name, &e.Description, &e.CreatedAt, &e.UpdatedAt, &e.Available, &e.PlantType.ID, &e.PlantType.Name)
+		&e.ID, &e.Name, &e.Number, &e.Description, &e.CreatedAt, &e.UpdatedAt, &e.Available, &e.PlantType.ID, &e.PlantType.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, ErrNotFound
 	}
@@ -133,9 +133,9 @@ ORDER BY a.sort_order, a.id`, id, e.PlantType.ID)
 // Insert creates a new entry and returns its ID.
 func (r *Repository) Insert(ctx context.Context, in Input, ts string) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
-INSERT INTO entries (name, description, plant_type_id, available, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)`,
-		in.Name, in.Description, in.PlantTypeID, in.Available, ts, ts)
+INSERT INTO entries (name, number, description, plant_type_id, available, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		in.Name, in.Number, in.Description, in.PlantTypeID, in.Available, ts, ts)
 	if err != nil {
 		return 0, fmt.Errorf("insert entry: %w", err)
 	}
@@ -146,9 +146,9 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 func (r *Repository) Update(ctx context.Context, id int64, in Input, ts string) error {
 	res, err := r.db.ExecContext(ctx, `
 UPDATE entries
-SET name = ?, description = ?, plant_type_id = ?, available = ?, updated_at = ?
+SET name = ?, number = ?, description = ?, plant_type_id = ?, available = ?, updated_at = ?
 WHERE id = ?`,
-		in.Name, in.Description, in.PlantTypeID, in.Available, ts, id)
+		in.Name, in.Number, in.Description, in.PlantTypeID, in.Available, ts, id)
 	if err != nil {
 		return fmt.Errorf("update entry: %w", err)
 	}

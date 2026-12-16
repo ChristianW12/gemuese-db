@@ -35,7 +35,14 @@ describe('EntryList', () => {
   }
 
   const cardNames = (el: HTMLElement) =>
-    [...el.querySelectorAll('ul.grid li p:first-child')].map((p) => p.textContent?.trim());
+    [...el.querySelectorAll('ul.grid li p:first-child > span:first-child')].map((s) =>
+      s.textContent?.trim(),
+    );
+
+  const cardTitles = (el: HTMLElement) =>
+    [...el.querySelectorAll('ul.grid li p:first-child')].map((p) =>
+      [...p.children].map((c) => c.textContent?.trim()).join(' '),
+    );
 
   const sectionTitles = (el: HTMLElement) =>
     [...el.querySelectorAll('app-entry-filter-sidebar section > button .truncate')].map((s) =>
@@ -97,6 +104,18 @@ describe('EntryList', () => {
     search.dispatchEvent(new Event('input'));
     await settle(fixture);
     expect(cardNames(el)).toEqual(['Goldene Königin']);
+  });
+
+  it('shows the number next to the name on cards and finds entries by number', async () => {
+    const { fixture, el } = await render();
+    expect(cardTitles(el)).toEqual(['Afra', 'Goldene Königin', 'Linda | K-04', 'Ochsenherz']);
+
+    const search = el.querySelector<HTMLInputElement>('input[aria-label="Einträge durchsuchen"]')!;
+    search.value = 'K-04';
+    search.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(cardNames(el)).toEqual(['Linda']);
+    expect(cardTitles(el)).toEqual(['Linda | K-04']);
   });
 
   /** Moves the availability slider (0 = Nicht verfügbar, 1 = Verfügbar, 2 = Alle). */

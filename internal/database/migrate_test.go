@@ -363,3 +363,28 @@ VALUES (1, 'Ochsenherz', '', 1, 't', 't')`)
 		t.Error("available = 2 was accepted")
 	}
 }
+
+// Migration 006 adds the optional user-chosen number; existing entries start with an empty value.
+func TestMigrate006AddsNumber(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 5); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, "INSERT INTO plant_types (id, name) VALUES (1, 'Tomate')")
+	mustExec(t, db, `INSERT INTO entries (id, name, description, plant_type_id, available, created_at, updated_at)
+VALUES (1, 'Ochsenherz', '', 1, 1, 't', 't')`)
+
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("migrate to 006: %v", err)
+	}
+
+	var number string
+	if err := db.QueryRow("SELECT number FROM entries WHERE id = 1").Scan(&number); err != nil || number != "" {
+		t.Fatalf("existing entry: got number %q (%v), want empty", number, err)
+	}
+	mustExec(t, db, "UPDATE entries SET number = 'T-01' WHERE id = 1")
+	if err := db.QueryRow("SELECT number FROM entries WHERE id = 1").Scan(&number); err != nil || number != "T-01" {
+		t.Fatalf("updated entry: got number %q (%v), want T-01", number, err)
+	}
+}

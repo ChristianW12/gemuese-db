@@ -28,6 +28,7 @@ type AttributeValue struct {
 type Entry struct {
 	ID          int64        `json:"id"`
 	Name        string       `json:"name"`
+	Number      string       `json:"number"` // optional user-chosen identifier
 	Description string       `json:"description"`
 	PlantType   PlantTypeRef `json:"plantType"`
 	Available   bool         `json:"available"` // whether the entry is currently available
@@ -42,6 +43,7 @@ type Entry struct {
 type Summary struct {
 	ID        int64        `json:"id"`
 	Name      string       `json:"name"`
+	Number    string       `json:"number"` // optional user-chosen identifier, used by search
 	PlantType PlantTypeRef `json:"plantType"`
 	Available bool         `json:"available"`
 	// Only the filled attributes, in sort order.
@@ -62,6 +64,7 @@ type ValueInput struct {
 // Input is what the form sends when creating or updating an entry.
 type Input struct {
 	Name         string       `json:"name"`
+	Number       string       `json:"number"`
 	Description  string       `json:"description"`
 	PlantTypeID  int64        `json:"plantTypeId"` // required
 	Available    bool         `json:"available"`

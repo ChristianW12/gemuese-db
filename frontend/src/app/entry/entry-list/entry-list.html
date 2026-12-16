@@ -136,7 +136,17 @@
                 }
                 <div class="flex items-center justify-between gap-2 px-3 py-2.5">
                   <div class="min-w-0">
-                    <p class="truncate text-sm font-medium text-stone-900">{{ e.name }}</p>
+                    <p class="flex items-baseline gap-1.5 text-sm font-medium text-stone-900">
+                      <span class="truncate">{{ e.name }}</span>
+                      @if (e.number) {
+                        <span class="shrink-0 font-normal text-stone-300" aria-hidden="true"
+                          >|</span
+                        >
+                        <span class="max-w-[45%] shrink-0 truncate font-normal text-stone-500">{{
+                          e.number
+                        }}</span>
+                      }
+                    </p>
                     <p class="mt-0.5 truncate text-xs text-stone-500">{{ cardText(e) }}</p>
                   </div>
                   <app-availability-icon [available]="e.available" class="shrink-0" />

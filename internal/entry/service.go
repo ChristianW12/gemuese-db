@@ -19,6 +19,7 @@ import (
 
 const (
 	maxNameLength        = 200
+	maxNumberLength      = 100
 	maxDescriptionLength = 25000
 	maxValueLength       = 1000 // text attributes
 )
@@ -270,6 +271,7 @@ func cleanValue(a schema.Attribute, v ValueInput) (clean ValueInput, filled bool
 // clean trims the text fields and validates the input.
 func clean(in Input) (Input, error) {
 	in.Name = strings.TrimSpace(in.Name)
+	in.Number = strings.TrimSpace(in.Number)
 	in.Description = strings.TrimSpace(in.Description)
 
 	if in.Name == "" {
@@ -277,6 +279,9 @@ func clean(in Input) (Input, error) {
 	}
 	if len([]rune(in.Name)) > maxNameLength {
 		return in, fmt.Errorf("Der Name darf höchstens %d Zeichen lang sein", maxNameLength)
+	}
+	if len([]rune(in.Number)) > maxNumberLength {
+		return in, fmt.Errorf("Die Nummer darf höchstens %d Zeichen lang sein", maxNumberLength)
 	}
 	if len([]rune(in.Description)) > maxDescriptionLength {
 		return in, fmt.Errorf("Die Beschreibung darf höchstens %d Zeichen lang sein", maxDescriptionLength)

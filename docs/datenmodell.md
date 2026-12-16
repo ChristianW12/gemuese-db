@@ -49,8 +49,10 @@ erDiagram
     entries {
         INTEGER id PK
         TEXT name
+        TEXT number
         TEXT description
         INTEGER plant_type_id FK
+        INTEGER available
         TEXT created_at
         TEXT updated_at
     }
@@ -113,6 +115,7 @@ Enthält nur die Angaben, die jeder Eintrag unabhängig von der Art hat.
 |---|---|---|
 | `id` | INTEGER, Primärschlüssel | ID des Eintrags |
 | `name` | TEXT, Pflicht | Name (max. 200 Zeichen) |
+| `number` | TEXT, Standard `''` | Frei gewählte Nummer zur einfacheren Verwaltung im Alltag (optional, max. 100 Zeichen, nicht eindeutig) |
 | `description` | TEXT, Standard `''` | Beschreibung (max. 25.000 Zeichen) |
 | `plant_type_id` | INTEGER, Pflicht, → `plant_types.id` | Art des Eintrags |
 | `available` | INTEGER, Pflicht, Standard `1` | Ob das Obst oder Gemüse verfügbar ist (`1`) oder nicht (`0`), abgesichert durch `CHECK (available IN (0, 1))` |
@@ -176,6 +179,10 @@ Mit dem echten Bestand getestet: 1.115 Einträge und 904 Bilder blieben vollstä
 ## Migration 005: Verfügbarkeit
 
 `005_entry_available.sql` ergänzt `entries` per `ALTER TABLE … ADD COLUMN` um `available`. Das Feld hat jeder Eintrag, unabhängig von seiner Art, und ist deshalb eine feste Spalte und kein dynamisches Attribut. Bestehende Einträge stehen danach auf „verfügbar“. Die Migration läuft wie alle anderen mit automatischem Backup davor.
+
+## Migration 006: Nummer
+
+`006_entry_number.sql` ergänzt `entries` per `ALTER TABLE … ADD COLUMN` um `number` (`TEXT NOT NULL DEFAULT ''`). Wie `name` und `available` gehört die Nummer fest zu jedem Eintrag und lässt sich nicht über „Arten & Schema“ verändern. Sie ist ein optionaler Freitext ohne Eindeutigkeitszwang. Bestehende Einträge starten mit leerer Nummer.
 
 ## Sicherungen
 

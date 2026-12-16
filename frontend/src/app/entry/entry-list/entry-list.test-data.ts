@@ -19,10 +19,12 @@ function summary(
   type: [number, string],
   attributes: AttributeValue[],
   available = true,
+  number = '',
 ): Summary {
   return {
     id,
     name,
+    number,
     plantType: { id: type[0], name: type[1] },
     attributes,
     available,
@@ -117,7 +119,7 @@ export const testEntries: Summary[] = [
     [1, 'Tomate'],
     [val(10, 'Farbe', 'select', 'Gelb', 101), val(11, 'Veredelt', 'boolean', '0')],
   ),
-  summary(4, 'Linda', [2, 'Kartoffel'], [], false),
+  summary(4, 'Linda', [2, 'Kartoffel'], [], false, 'K-04'),
   summary(
     1,
     'Ochsenherz',

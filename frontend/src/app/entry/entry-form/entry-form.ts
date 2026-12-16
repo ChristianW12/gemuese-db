@@ -46,6 +46,7 @@ export class EntryForm implements OnInit {
 
   // Form fields
   protected readonly name = signal('');
+  protected readonly number = signal('');
   protected readonly description = signal('');
   protected readonly plantType = signal<ComboboxItem | null>(null);
   /** Whether the entry is currently available; new entries start as available. */
@@ -100,6 +101,7 @@ export class EntryForm implements OnInit {
       if (id !== undefined) {
         const e = await this.entries.get(Number(id));
         this.name.set(e.name);
+        this.number.set(e.number);
         this.description.set(e.description);
         this.plantType.set({ id: e.plantType.id, name: e.plantType.name });
         this.available.set(e.available);
@@ -184,6 +186,7 @@ export class EntryForm implements OnInit {
 
     const input: Input = {
       name: this.name(),
+      number: this.number(),
       description: this.description(),
       plantTypeId: type.id,
       available: this.available(),

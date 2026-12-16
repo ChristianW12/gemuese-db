@@ -81,12 +81,12 @@ export function cardText(e: Summary): string {
   return [e.plantType.name, ...selects.map((a) => a.value)].join(' · ');
 }
 
-/** Text the fuzzy search looks at: name, type and all attribute values except Ja/Nein. */
+/** Text the fuzzy search looks at: name, number, type and all attribute values except Ja/Nein. */
 export function searchText(e: Summary): string {
   const values = (e.attributes ?? [])
     .filter((a) => String(a.fieldType) !== 'boolean')
     .map((a) => formatAttributeValue(a.fieldType, a.value));
-  return [e.name, e.plantType.name, ...values].join(' ');
+  return [e.name, e.number, e.plantType.name, ...values].filter(Boolean).join(' ');
 }
 
 /** The "Art" section: all types used by entries, with counts, sorted by name. */

@@ -18,6 +18,7 @@ function entry(attributes: Entry['attributes']): Entry {
   return {
     id: 1,
     name: 'Ochsenherz',
+    number: '',
     description: '',
     plantType: { id: 1, name: 'Tomate' },
     available: true,

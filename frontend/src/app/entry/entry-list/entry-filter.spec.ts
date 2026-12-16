@@ -100,6 +100,9 @@ describe('entry-filter', () => {
   it('builds card and search texts', () => {
     expect(cardText(testEntries[0])).toBe('Kartoffel · Rot · festkochend');
     expect(searchText(testEntries[0])).toBe('Afra Kartoffel Rot festkochend lagert gut');
+    // The optional number is searchable; cardText only contains type and select attributes.
+    expect(cardText(testEntries[2])).toBe('Kartoffel');
+    expect(searchText(testEntries[2])).toBe('Linda K-04 Kartoffel');
     // Ja/Nein values are left out of the search text.
     expect(searchText(testEntries[3])).toBe('Ochsenherz Tomate Rot');
   });

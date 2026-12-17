@@ -5,11 +5,11 @@
 	"info": {
 		"0409": {
 			"ProductVersion": "0.1.0",
-			"CompanyName": "My Company",
-			"FileDescription": "A gemuese-db application",
-			"LegalCopyright": "© 2026, My Company",
-			"ProductName": "My Product",
-			"Comments": "This is a comment"
+			"CompanyName": "ChristianW12",
+			"FileDescription": "Verwaltung von selbst angebautem Obst und Gemüse",
+			"LegalCopyright": "© 2026, ChristianW12",
+			"ProductName": "Gemüse-DB",
+			"Comments": ""
 		}
 	}
 }

@@ -17,6 +17,7 @@ Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und belie
 - [docs/frontend/seiten-und-komponenten.md](docs/frontend/seiten-und-komponenten.md): Alle Seiten, Komponenten, Buttons, UI-Logik und Service-Verbindungen
 - [docs/datenmodell.md](docs/datenmodell.md): Tabellen, Bildablage, Speicherort
 - [docs/updates.md](docs/updates.md): Planung des Auto-Updaters (noch nicht umgesetzt)
+- [docs/handy-und-server.md](docs/handy-und-server.md): Planung für Handy-UI und Server-Betrieb (noch nicht umgesetzt)
 
 ## Tech-Stack
 

@@ -21,6 +21,26 @@ Die App besteht aus drei Bereichen, erreichbar über die Kopfleiste:
 - Pro Art eigene Eigenschaften definieren, z. B. Farbe oder Gattung, als Auswahl, Text, Zahl, Datum oder Ja/Nein.
 - Den ganzen Bestand durchsuchen und nach Art und Eigenschaften filtern.
 
+## Installation
+
+### Windows (PowerShell)
+
+Lädt das neueste Release herunter, prüft die SHA-256-Prüfsumme und installiert die App ohne Admin-Rechte nach `%LOCALAPPDATA%\Programs\Gemuese-DB` inklusive Startmenü-Verknüpfung:
+
+```powershell
+irm https://raw.githubusercontent.com/ChristianW12/gemuese-db/main/scripts/install.ps1 | iex
+```
+
+Optional zusätzlich mit Desktop-Verknüpfung:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ChristianW12/gemuese-db/main/scripts/install.ps1))) -DesktopShortcut
+```
+
+### Manueller Download (Windows & Linux)
+
+Die aktuellen Dateien stehen auch direkt in den [GitHub Releases](https://github.com/ChristianW12/gemuese-db/releases/latest) zum Download bereit.
+
 ## Dokumentation
 
 Wie die App technisch aufgebaut ist und wie man sie weiterentwickelt, steht in [`docs/`](docs/):

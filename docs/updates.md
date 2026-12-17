@@ -38,7 +38,7 @@ Normale Änderungen ohne neue Version einfach pushen. Sie lösen keinen Build au
 ## Ersten Lauf prüfen
 
 - **Windows:** `.exe` herunterladen und starten. Die Datei ist nicht signiert, SmartScreen zeigt „Unbekannter Herausgeber“. Mit „Weitere Informationen“ und „Trotzdem ausführen“ startet sie.
-- **Linux:** Datei herunterladen, mit `chmod +x gemuese-db-linux-amd64` ausführbar machen und starten. Es muss WebKitGTK installiert sein (Ubuntu/Debian: `libwebkit2gtk-4.1-0`). Gebaut wird auf dem aktuellen Ubuntu, auf sehr alten Distributionen läuft das Programm eventuell nicht.
+- **Linux:** Datei herunterladen, mit `chmod +x gemuese-db-linux-amd64` ausführbar machen und starten. Es müssen GTK4 und WebKitGTK 6.0 installiert sein (Ubuntu/Debian: `libwebkitgtk-6.0-4`). Gebaut wird auf dem aktuellen Ubuntu, auf älteren Distributionen ohne diese Pakete läuft das Programm nicht.
 - **Updater:** Installiere v0.1.0, veröffentliche `0.1.1` und starte die alte Version. Sie sollte das Update anbieten.
 
 ## Einstellungen auf GitHub

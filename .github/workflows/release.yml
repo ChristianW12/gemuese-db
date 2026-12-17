@@ -1,0 +1,288 @@
+# Builds Windows and Linux binaries when a new version is merged into main
+# (or triggered manually), publishes a GitHub Release with SHA-256 checksums,
+# and keeps only the latest two releases.
+#
+# To publish a new version:
+#   1. Bump the version in the root VERSION file (e.g. 0.2.0).
+#   2. Push to main (or merge into main).
+#   3. Tests run first; if they pass, this workflow builds both binaries,
+#      creates release v0.2.0 and removes releases older than the last two.
+#
+# See docs/updates.md for the full guide.
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      should_release: ${{ steps.ver.outputs.should_release }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read VERSION and check existing release
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RAW=$(tr -d '[:space:]' < VERSION)
+          RAW="${RAW#v}"
+          if [ -z "$RAW" ]; then
+            echo "VERSION file is empty." >&2
+            exit 1
+          fi
+          TAG="v${RAW}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; skipping build."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New release detected: ${TAG}"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Run tests
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Wails compiles GTK code, so the headers are needed to build the bindings.
+      - name: Install Linux WebView dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+
+      # The frontend imports the generated bindings, and main.go embeds frontend/dist.
+      - name: Generate Wails bindings
+        run: wails3 generate bindings -f '-tags production' -clean=true -ts -i
+
+      - name: Build Angular frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run Go tests
+        run: go test ./...
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test -- --no-watch
+
+  build-windows:
+    name: Build Windows (amd64)
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        shell: pwsh
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+
+      - name: Generate Wails bindings
+        shell: pwsh
+        run: wails3 generate bindings -f '-tags production' -clean=true -ts -i
+
+      - name: Build Angular frontend
+        shell: pwsh
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      # Copy the version from VERSION into the Windows file properties.
+      - name: Set version in Windows metadata
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          $v = $env:RELEASE_TAG.TrimStart('v')
+          $path = "build/windows/info.json"
+          $json = Get-Content $path -Raw | ConvertFrom-Json
+          $json.fixed.file_version = $v
+          $json.info.'0409'.ProductVersion = $v
+          $json | ConvertTo-Json -Depth 5 | Set-Content $path -Encoding utf8
+
+      - name: Generate Windows icon and resource file
+        shell: pwsh
+        working-directory: build
+        run: |
+          wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico -macfilename=""
+          wails3 generate syso -arch amd64 -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_amd64.syso
+
+      - name: Build Windows binary
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $out = "dist-release/gemuese-db-windows-amd64.exe"
+          go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.version=$env:RELEASE_TAG" -o $out .
+          Remove-Item -Force -ErrorAction SilentlyContinue *.syso
+          $hash = (Get-FileHash -Algorithm SHA256 $out).Hash.ToLower()
+          [System.IO.File]::WriteAllText((Join-Path $PWD "dist-release/gemuese-db-windows-amd64.exe.sha256"), "$hash  gemuese-db-windows-amd64.exe`n")
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-windows
+          path: dist-release/*
+          retention-days: 1
+
+  build-linux:
+    name: Build Linux (amd64)
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux WebView dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+
+      - name: Generate Wails bindings
+        run: wails3 generate bindings -f '-tags production' -clean=true -ts -i
+
+      - name: Build Angular frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Linux binary
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "1"
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          mkdir -p dist-release
+          OUT="dist-release/gemuese-db-linux-amd64"
+          go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -X main.version=${RELEASE_TAG}" -o "${OUT}" .
+          (cd dist-release && sha256sum gemuese-db-linux-amd64 > gemuese-db-linux-amd64.sha256)
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-linux
+          path: dist-release/*
+          retention-days: 1
+
+  release:
+    name: Publish release and prune old ones
+    needs: [prepare, build-windows, build-linux]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Combine SHA-256 checksums
+        run: |
+          cd release-files
+          cat *.sha256 > checksums.tmp
+          rm -f *.sha256
+          mv checksums.tmp checksums.sha256
+          cat checksums.sha256
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh release create "$TAG" release-files/* \
+            --title "$TAG" \
+            --generate-notes
+
+      - name: Keep only the latest 2 releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Sort all releases newest-first and delete everything from the 3rd onward.
+          # Git tags are kept for history; only the old release entries and binaries are removed.
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[2:] | .[].tagName' |
+          while IFS= read -r old_tag; do
+            if [ -n "$old_tag" ]; then
+              echo "Deleting old release: $old_tag"
+              gh release delete "$old_tag" --yes
+            fi
+          done

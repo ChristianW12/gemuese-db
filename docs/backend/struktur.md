@@ -1,6 +1,6 @@
 # Backend: Struktur und Infrastruktur
 
-Dieses Dokument beschreibt den Aufbau des Go-Backends, den Startablauf in `main.go` sowie die Infrastruktur-Pakete `paths` und `database`. Die fachlichen Pakete (`schema`, `entry`, `image`) sind in [fachpakete.md](fachpakete.md) beschrieben.
+Dieses Dokument beschreibt den Aufbau des Go-Backends, den Startablauf in `main.go` sowie die Infrastruktur-Pakete `paths` und `database`. Die fachlichen Pakete (`schema`, `entry`, `image`, `label`) sind in [fachpakete.md](fachpakete.md) beschrieben.
 
 ## Ordnerstruktur
 
@@ -22,7 +22,10 @@ gemuese-db/
     │       ├── 002_entries.sql
     │       ├── 003_images.sql
     │       ├── 004_dynamic_schema.sql
-    │       └── 005_entry_available.sql
+    │       ├── 005_entry_available.sql
+    │       ├── 006_entry_number.sql
+    │       ├── 007_labels.sql
+    │       └── 008_label_image.sql
     ├── schema/              # Arten, ihre Spalten und Auswahlwerte
     │   ├── model.go
     │   ├── repository.go
@@ -33,6 +36,12 @@ gemuese-db/
     │   ├── repository.go
     │   ├── repository_test.go
     │   └── service.go
+    ├── label/               # Etikettenvorlagen und Bogenformate
+    │   ├── model.go
+    │   ├── repository.go
+    │   ├── validate.go
+    │   ├── service.go
+    │   └── service_test.go
     ├── update/              # Neue Version bei GitHub prüfen und installieren
     │   ├── version.go
     │   ├── release.go
@@ -55,6 +64,7 @@ gemuese-db/
 main.go
   ├──► entry ──► image ──► database
   │       └───► schema ──┘
+  ├──► label ──► schema ──► database
   ├──► schema
   ├──► image
   ├──► update
@@ -64,11 +74,12 @@ main.go
 
 - Abhängigkeiten zeigen ausschließlich nach unten (Services → Repositories → `database`).
 - `entry` kennt `image` und `schema`, weil ein Eintrag Bilder hat und seine Werte gegen die Spalten seiner Art geprüft werden. Umgekehrt kennen `image` und `schema` keine Einträge (die Zähler in `schema` sind reine SQL-Abfragen).
+- `label` kennt `schema`, weil Vorlagen auf Arten und Spalten verweisen und beim Speichern dagegen geprüft werden. `schema` kennt `label` nicht.
 - Kein Paket unter `internal/` importiert Wails — dadurch bleibt die gesamte Fachlogik unabhängig vom UI-Framework testbar.
 
 ## Aufbau eines Fachpakets (3-Schichten-Muster)
 
-`schema`, `entry` und `image` folgen einheitlich demselben Aufbau (`update` hat keine Datenbank und weicht davon ab):
+`schema`, `entry`, `image` und `label` folgen einheitlich demselben Aufbau (`update` hat keine Datenbank und weicht davon ab):
 
 | Datei | Aufgabe | Kennt |
 |---|---|---|
@@ -76,16 +87,18 @@ main.go
 | `repository.go` | Reiner SQL-Datenzugriff auf SQLite; `WithTx(tx)` ermöglicht Aufrufe innerhalb einer Transaktion | `database.DBTX` |
 | `service.go` | Öffentliche Schnittstelle fürs Frontend: prüft Eingaben, koordiniert Transaktionen und Dateisystem, liefert deutsche Fehlermeldungen | zugehörige Repositories / `Storage` |
 
+`label` hat zusätzlich `validate.go`, weil die Prüfregeln für Bogenraster und Felder umfangreicher sind.
+
 ## Startablauf in `main.go`
 
 `main.go` enthält keine Fachlogik, sondern steckt beim Start die Bausteine zusammen:
 
 1. **Pfade auflösen (`paths.Resolve`):** Ermittelt das Datenverzeichnis und legt fehlende Ordner an.
 2. **Datenbank öffnen (`database.Open`):** Öffnet die SQLite-Datei, sichert sie bei ausstehenden Migrationen und führt diese aus.
-3. **Services aufbauen:** Erzeugt `image.Storage`, die Repositories sowie `schema.Service`, `image.Service`, `entry.Service` und `update.Service` (mit der beim Bauen gesetzten Version).
+3. **Services aufbauen:** Erzeugt `image.Storage`, die Repositories sowie `schema.Service`, `image.Service`, `entry.Service`, `label.Service` und `update.Service` (mit der beim Bauen gesetzten Version).
 4. **Aufräumen:** `update.CleanupLeftovers` entfernt die alte Programmdatei eines früheren Updates, `image.CleanupUnassigned` verwaiste Bildimporte (z. B. nach einem abgebrochenen Formular oder Absturz). Ein Fehler hier wird nur geloggt und blockiert den Start nicht.
 5. **Wails konfigurieren:**
-   - Registriert `schemaService`, `entryService`, `imageService` und `updateService` für die Binding-Generierung.
+   - Registriert `schemaService`, `entryService`, `imageService`, `labelService` und `updateService` für die Binding-Generierung.
    - Hängt `imageMiddleware` vor den eingebetteten Angular-Asset-Server (`frontend/dist`), sodass `/images/<dateiname>` direkt aus dem lokalen Bilderordner geladen wird.
    - Registriert das typisierte Event `files-dropped` (`[]string`).
 6. **Fenster öffnen:** Startet das Hauptfenster (`1200×800`, Hintergrund `stone-50`, `EnableFileDrop: true`) und leitet native `WindowFilesDropped`-Ereignisse als `files-dropped` an das Frontend weiter.

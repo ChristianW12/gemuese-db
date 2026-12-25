@@ -20,6 +20,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Update herunterladen** | Button (links vor den Nav-Links) | Erscheint nur, wenn beim Start ein neueres Release gefunden wurde (`UpdateService.info().available`). Der Tooltip nennt die neue und die aktuelle Version. Ein Klick ruft `UpdateService.install()` auf: Der Button zeigt „Wird heruntergeladen ...“, danach „Update installiert. Es ist beim nächsten Start der App aktiv.“ Die laufende App wird nicht neu gestartet. Bei einem Fehler steht die Meldung (z. B. falsche Prüfsumme) rot daneben und der Button bleibt für einen neuen Versuch. Ohne Internet oder bei lokalen `dev`-Builds erscheint nichts. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
 | **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
+| **Etiketten** | Nav-Link (`routerLink="/etiketten"`) | Öffnet die Etikettenvorlagen; auch auf den Unterseiten grün hervorgehoben. |
 | **Neuer Eintrag** | Primär-Button (`routerLink="/eintraege/neu"`) | Öffnet direkt das leere Eintragsformular. |
 
 ---
@@ -117,6 +118,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | Element | Aktion & Verhalten |
 |---|---|
 | **Link „← Alle Einträge“** | Navigiert zurück zur Kartenübersicht `#/eintraege`. |
+| **Button „Etikett drucken“** | Navigiert zu `#/etiketten/drucken?eintrag=<id>`. |
 | **Button „Bearbeiten“** | Navigiert zu `#/eintraege/:id/bearbeiten`. |
 | **Button „Löschen“** | Ruft `confirmDelete.show()` auf und öffnet den modalen `ConfirmDialog`. Erst wenn dort bestätigt wird (`(confirmed)="delete()"`), ruft die Komponente `EntryService.delete(id)` auf und navigiert nach `#/eintraege`. |
 | **Thumbnail-Buttons** (unter dem Hauptbild) | Werden nur eingeblendet, wenn der Eintrag mehr als 1 Bild besitzt. Ein Klick setzt `selectedImageId` und hebt das aktive Vorschaubild mit grünem Rahmen hervor. |
@@ -157,7 +159,64 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ---
 
-## 6. Gemeinsame UI-Komponenten
+## 6. Etiketten
+
+Regeln und Entscheidungen stehen in [../etiketten.md](../etiketten.md).
+
+### Seite „Etiketten“ (`TemplateList`, `#/etiketten`)
+
+Liste aller Vorlagen mit Geltungsbereich („Alle Arten“, Namen der Arten oder „Keiner Art zugeordnet“), Bogenformat und den Arten, für die sie Standard ist.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Bogenformate**, **Etiketten drucken**, **Neue Vorlage** | Navigieren zu den Unterseiten. |
+| **Drucken** (Zeile) | Öffnet die Druckseite mit dieser Vorlage (`?vorlage=<id>`). |
+| **Bearbeiten** | Öffnet den Builder. |
+| **Duplizieren** | `LabelService.duplicateTemplate(id)`, die Kopie erscheint sofort in der Liste. |
+| **Löschen** | Rückfrage über `ConfirmDialog`, danach `deleteTemplate(id)`. |
+
+### Seite „Bogenformate“ (`SheetFormatPage`, `#/etiketten/formate`)
+
+Links die Formate, in der Mitte das Formular, rechts die A4-Vorschau. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange das Raster nicht passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt.
+
+### Builder (`TemplateBuilder`, `#/etiketten/neu` und `#/etiketten/:id`)
+
+- **Verbundene Services:** `LabelService`, `SchemaService`, `EntryService` (Beispiel-Eintrag), Angular `Router`
+
+| Element | Aktion & Logik |
+|---|---|
+| **Name, Bogenformat, Innenabstand** | Grunddaten der Vorlage. |
+| **Gilt für** | „Alle Arten“ oder „Ausgewählte Arten“ mit Checkbox je Art. Jede Änderung ruft `syncFieldLinks` auf: Verknüpfungen zu abgewählten Arten entfallen, gleichnamige Spalten neuer Arten kommen dazu. |
+| **Als Standard beim Drucken vorauswählen** | Checkbox je Art im Geltungsbereich. Hat eine Art schon eine andere Standardvorlage, steht deren Name dabei. |
+| **Cover-Bild** | Position (kein Bild, links, rechts), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Ein Hinweis erscheint, wenn das Bild für das Etikett verkleinert wird (`imageSize`). |
+| **Felder hinzufügen** | Buttons für feste Felder, freien Text und Spalten. Bereits verwendete Felder verschwinden aus der Auswahl. |
+| **Schalter „Nur Felder, die alle gewählten Arten haben“** | Blendet Spalten aus, die nicht jede gewählte Art hat, und nennt deren Zahl. |
+| **Feldliste** | Reihenfolge (↑ / ↓), Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
+| **Schalter „Ausblenden, wenn nicht vorhanden“** | Je Feld, nur bei Nummer, Beschreibung und Spalten. An: Die folgenden Felder rücken nach. Aus: Die Zeile zeigt „–“. |
+| **Vorschau** | Vergrößertes Etikett und der ganze Bogen. Der Beispiel-Eintrag wird per Fuzzy-Suche gewählt (`Combobox` ohne Neuanlage). Ohne passenden Eintrag erscheinen Beispielwerte. Ist zu wenig Höhe frei, steht darunter eine Warnung. |
+| **Speichern** | Legt die Vorlage an oder ändert sie, schreibt die geänderten Standard-Zuordnungen und kehrt zur Liste zurück. |
+| **Verlassen mit Änderungen** | `canLeave()` öffnet die Rückfrage „Änderungen verwerfen?“. |
+
+### Seite „Etiketten drucken“ (`LabelPrint`, `#/etiketten/drucken`)
+
+- **Verbundene Services:** `LabelPrintState` (Auswahl), `LabelService`, `SchemaService`, `EntryService`
+- **Query-Parameter:** `eintrag`, `vorlage`, `anzahl`, `start`. Ungültige Werte werden ignoriert. Ist `eintrag` noch nicht in der Auswahl, ersetzt er sie, damit keine ältere Auswahl versehentlich mitgedruckt wird.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Suchfeld** | Fuzzy-Suche über alle Einträge, höchstens 20 Treffer. Klick fügt den Eintrag hinzu. Der vollständige Eintrag wird dann per `EntryService.get` geladen. |
+| **Anzahl** | 1 bis 500 je Eintrag. „Anzahl für alle setzen“ übernimmt einen Wert für alle. |
+| **Vorlage** | Vorausgewählt ist die Standardvorlage, wenn alle Einträge dieselbe Art haben, sonst die erste passende. Einträge, für die die Vorlage nicht gilt, werden markiert und nicht gedruckt. |
+| **Startposition** | Klick auf die kleine Bogenansicht oder Zahlenfeld. Positionen davor bleiben leer. |
+| **Drucken** | Wartet, bis alle Bilder geladen sind, und ruft dann `window.print()` auf. Aktiv, sobald alle Einträge geladen sind. Höchstens 2.000 Etiketten pro Druck. |
+
+### `LabelView` und `LabelSheets`
+
+`LabelView` zeigt ein Etikett mit Text und Cover-Bild in echter Größe (`mm`), `LabelSheets` verteilt Etiketten auf A4-Bögen und zeichnet Schnittlinien. Beide dienen als Vorschau und als Druckausgabe. Beim Drucken gelten eigene Regeln (`@media print`): keine Verkleinerung, keine Umrisse, ein Bogen pro Seite. Bedienelemente und Kopfleiste sind mit `print:hidden` ausgeblendet. Elemente um die Bögen dürfen im Druck weder `flex` noch `grid` sein, sonst funktionieren die Seitenumbrüche nicht. `@page` steht in `styles.css`.
+
+---
+
+## 7. Gemeinsame UI-Komponenten
 
 ### `ImageDropZone` (`image/image-drop-zone/image-drop-zone.ts`)
 - **Verbundene Services:** `ImageService` (`onFilesDropped`, `pickFiles`)
@@ -170,7 +229,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### `Combobox` (`shared/combobox/combobox.ts` & `combobox.html`)
 - **Verbundene Module:** `fuzzyFilter` und `normalize` aus `shared/fuzzy.ts`
-- **Inputs / Model / Outputs:** `label`, `items`, `placeholder`, `[(value)]` (Two-Way-Model), `(create)` (Output für Neuanlage)
+- **Inputs / Model / Outputs:** `label`, `items`, `placeholder`, `allowCreate` (Standard: `true`; bei `false` reines Suchfeld ohne „neu anlegen“, mit „Keine Treffer“ und markiertem Text beim Fokus), `[(value)]` (Two-Way-Model), `(create)` (Output für Neuanlage)
 - **Elemente & Interaktionslogik:**
   - **Textfeld:** Öffnet bei Fokus oder Tipp-Eingabe die Vorschlagsliste (`open`) und zeigt maximal 8 Fuzzy-Treffer (`MAX_OPTIONS = 8`).
   - **Tastatursteuerung:** `ArrowDown` / `ArrowUp` bewegen die Markierung (`activeIndex`) zyklisch durch alle Treffer inkl. „neu anlegen“; `Enter` wählt den markierten Punkt (mit `preventDefault()`, damit nicht versehentlich das umgebende Eintragsformular abgeschickt wird); `Escape` schließt die Liste.
@@ -179,8 +238,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
   - **Verhalten beim Verlassen (`onBlur`):** Ist das Feld leer, wird die Auswahl gelöscht; stimmt der getippte Text exakt mit einem vorhandenen Eintrag überein, wird dieser übernommen; andernfalls springt der Feldtext auf den zuvor gewählten Wert zurück, damit kein halb getippter, ungültiger Text stehen bleibt.
 
 ### `ConfirmDialog` (`shared/confirm-dialog/confirm-dialog.ts`)
-- **Verwendet in:** `EntryDetail` und `SchemaPage`
-- **Inputs / Outputs:** `title`, `message`, `confirmLabel` (Standard: `'Löschen'`), `(confirmed)`
+- **Verwendet in:** `EntryDetail`, `SchemaPage`, `TemplateList`, `TemplateBuilder` und `SheetFormatPage`
+- **Inputs / Outputs:** `title`, `message`, `confirmLabel` (Standard: `'Löschen'`), `(confirmed)`, `(closed)` (nach jedem Schließen, auch per `Escape`)
 - **Funktionsweise:** Kapselt ein natives HTML-`<dialog>`-Element (`showModal()`).
   - **Button „Abbrechen“** (oder `Escape`-Taste): Schließt den Dialog ohne Aktion.
   - **Roter Bestätigungs-Button (`confirmLabel`):** Schließt den Dialog und löst `(confirmed)` aus, woraufhin die Elternkomponente das eigentliche Löschen anstößt (`EntryService` bzw. `SchemaService`).

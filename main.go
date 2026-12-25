@@ -13,6 +13,7 @@ import (
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/entry"
 	"gemuese-db/internal/image"
+	"gemuese-db/internal/label"
 	"gemuese-db/internal/paths"
 	"gemuese-db/internal/schema"
 	"gemuese-db/internal/update"
@@ -60,6 +61,7 @@ func main() {
 	schemaService := schema.NewService(db, schemaRepo)
 	imageService := image.NewService(imageRepo, imageStorage)
 	entryService := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, imageStorage)
+	labelService := label.NewService(db, label.NewRepository(db), schemaRepo)
 	updateService := update.NewService(version)
 
 	// Remove the old program file an earlier update left next to this one.
@@ -83,6 +85,7 @@ func main() {
 			application.NewService(schemaService),
 			application.NewService(entryService),
 			application.NewService(imageService),
+			application.NewService(labelService),
 			application.NewService(updateService),
 		},
 		Assets: application.AssetOptions{

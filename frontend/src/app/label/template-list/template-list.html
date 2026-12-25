@@ -1,0 +1,101 @@
+<div class="mx-auto max-w-6xl">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-semibold text-stone-900">Etiketten</h1>
+      <p class="mt-1 text-sm text-stone-500">
+        Vorlagen legen fest, welche Felder auf ein Etikett kommen und für welche Arten sie gelten.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a
+        routerLink="/etiketten/formate"
+        class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+      >
+        Bogenformate
+      </a>
+      <a
+        routerLink="/etiketten/drucken"
+        class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+      >
+        Etiketten drucken
+      </a>
+      <a
+        routerLink="/etiketten/neu"
+        class="rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+      >
+        Neue Vorlage
+      </a>
+    </div>
+  </div>
+
+  @if (error()) {
+    <p role="alert" class="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+      {{ error() }}
+    </p>
+  }
+
+  @if (loading()) {
+    <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
+  } @else if (rows().length) {
+    <ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+      @for (row of rows(); track row.template.id) {
+        <li class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <div class="min-w-0 flex-1">
+            <a
+              [routerLink]="['/etiketten', row.template.id]"
+              class="text-sm font-medium text-stone-900 hover:underline"
+              >{{ row.template.name }}</a
+            >
+            <p class="mt-0.5 text-xs text-stone-500">{{ row.scope }} · {{ row.format }}</p>
+            @if (row.defaultFor) {
+              <p class="mt-0.5 text-xs text-stone-500">Standard für {{ row.defaultFor }}</p>
+            }
+          </div>
+          <div class="flex gap-1">
+            <a
+              routerLink="/etiketten/drucken"
+              [queryParams]="{ vorlage: row.template.id }"
+              class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-stone-100"
+              >Drucken</a
+            >
+            <a
+              [routerLink]="['/etiketten', row.template.id]"
+              class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-stone-100"
+              >Bearbeiten</a
+            >
+            <button
+              type="button"
+              (click)="duplicate(row.template)"
+              class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-stone-100"
+            >
+              Duplizieren
+            </button>
+            <button
+              type="button"
+              (click)="askDelete(row.template)"
+              class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-red-50 hover:text-red-700"
+            >
+              Löschen
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="mt-6 rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
+      <p class="text-sm text-stone-600">Noch keine Vorlagen vorhanden.</p>
+      <a
+        routerLink="/etiketten/neu"
+        class="mt-4 inline-block rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800"
+      >
+        Erste Vorlage anlegen
+      </a>
+    </div>
+  }
+
+  <app-confirm-dialog
+    title="Vorlage löschen?"
+    [message]="'„' + (toDelete()?.name ?? '') + '“ wird endgültig gelöscht.'"
+    (confirmed)="delete()"
+  />
+</div>

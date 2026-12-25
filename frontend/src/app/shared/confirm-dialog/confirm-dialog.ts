@@ -9,6 +9,7 @@ import { Component, ElementRef, input, output, viewChild } from '@angular/core';
   template: `
     <dialog
       #dialog
+      (close)="closed.emit()"
       class="m-auto w-full max-w-sm rounded-lg border border-stone-200 bg-white p-6 text-stone-900 shadow-lg backdrop:bg-stone-900/30"
     >
       <h2 class="text-base font-semibold">{{ title() }}</h2>
@@ -38,6 +39,8 @@ export class ConfirmDialog {
   readonly confirmLabel = input('Löschen');
 
   readonly confirmed = output<void>();
+  /** Emits after the dialog closed for any reason; after confirming, confirmed comes first. */
+  readonly closed = output<void>();
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 

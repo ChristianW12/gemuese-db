@@ -15,7 +15,8 @@ const MAX_OPTIONS = 8;
 
 /**
  * Text field with fuzzy-filtered suggestions.
- * If nothing matches exactly, the last option offers to create the typed value.
+ * If nothing matches exactly, the last option offers to create the typed value
+ * (unless allowCreate is false).
  * Keyboard: arrow keys move, Enter selects, Escape closes.
  */
 @Component({
@@ -26,6 +27,8 @@ export class Combobox {
   readonly label = input.required<string>();
   readonly items = input.required<readonly ComboboxItem[]>();
   readonly placeholder = input('');
+  /** False for a pure search field without "neu anlegen". */
+  readonly allowCreate = input(true);
 
   /** Selected item, two-way bindable with [(value)]. */
   readonly value = model<ComboboxItem | null>(null);
@@ -46,7 +49,7 @@ export class Combobox {
   /** Offer "neu anlegen" when text is typed and no item has exactly that name. */
   protected readonly canCreate = computed(() => {
     const q = normalize(this.query());
-    return q !== '' && !this.items().some((it) => normalize(it.name) === q);
+    return this.allowCreate() && q !== '' && !this.items().some((it) => normalize(it.name) === q);
   });
 
   /** Options plus the optional create entry, used for keyboard navigation. */
@@ -57,6 +60,12 @@ export class Combobox {
   constructor() {
     // Show the selected name in the text field whenever the value changes from outside.
     effect(() => this.query.set(this.value()?.name ?? ''));
+  }
+
+  protected onFocus(field: HTMLInputElement): void {
+    this.open.set(true);
+    // In a pure search field typing replaces the current selection.
+    if (!this.allowCreate()) field.select();
   }
 
   protected onInput(text: string): void {
@@ -79,9 +88,9 @@ export class Combobox {
         this.activeIndex.set(count ? (this.activeIndex() - 1 + count) % count : 0);
         break;
       case 'Enter':
-        if (this.open() && count > 0) {
+        if (this.open()) {
           event.preventDefault(); // do not submit the surrounding form
-          this.choose(this.activeIndex());
+          if (count > 0) this.choose(this.activeIndex());
         }
         break;
       case 'Escape':
@@ -117,7 +126,8 @@ export class Combobox {
     const q = normalize(this.query());
     if (q === '') {
       this.value.set(null);
-    } else {
+    } else if (normalize(this.value()?.name ?? '') !== q) {
+      // Skipped for the selected name, because several items may share it.
       const exact = this.items().find((it) => normalize(it.name) === q);
       if (exact) {
         this.value.set(exact);

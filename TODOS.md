@@ -14,3 +14,10 @@ Prioritäten: `PRIO1` = als Nächstes, `PRIO2` = danach, `PRIO3` = später oder 
 | PRIO3 | UI-Anpassungen: Kontextmenü | Eigenes Rechtsklick-Kontextmenü für echtes Desktop-App-Feeling einbauen (z. B. auf Eintragskarten zum Löschen, Bearbeiten oder für spätere Aktionen wie Etikett drucken), wiederverwendbar in `frontend/src/app/shared/` und leicht erweiterbar |
 | PRIO3 | Backend-Caching für Startseite (`entry.List`) | Ergebnis von `entry.Service.List` im Backend im Speicher cachen (mit `sync.RWMutex`), damit beim Zurückkehren auf die Startseite nicht jedes Mal neu aus SQLite gelesen wird; Cache bei Schreibzugriffen in `entry.Service` (`Create`, `Update`, `Delete`) und bei Schema-Änderungen in `schema.Service` invalidieren |
 
+
+- Etiketten müssen nicht ganzes Blatt ausfüllen
+- Es soll auch Hochkant gehen
+- weiteres Feld bei Art und Schema für Datum ändern (nur Monat), Erweitern für Zeitspanne (Start und Ende) kein Slider sondern zwei Felder für Start und Ende (weil Start kann im Vorjahr liegen und Ende im Folgejahr)
+- weitere Werte speichern wie bei Gattung und auswählbar machen
+
+Kannst du bitte einmal für folgendes ein Plan erstellen und ihn unter den Regeln im project root ablegen.  Es muss nicht so sein, dass die Etiketten das ganze Blatt einnehmen, es kann ein wenig Platz an den Seiten wie bisher gelassen werden, aber die Etiketten sollen dann einfach auf dem Blatt nach einander angeordnet werden. Wenn eins nicht mehr weiter auf die Reihe passt, weil es dann über die Seite hinweg gehen würde fängst du eine neue Seite an. Dementsprechend können auch hochkant Etiketten erstellt werden. Deswegen soll für den Fall, dass jemand etwas drucken möchte, nur die Etiketten von der selben Vorlage auf einer Seite akzeptiert werden. Heißt sobald jemand ein weiteres Etiketten drucken möchte, soll dafür eine neue Seite genommen werden. 

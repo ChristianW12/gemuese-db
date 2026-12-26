@@ -17,15 +17,17 @@ import { formatNumber } from '../../shared/format';
 import { fuzzyFilter } from '../../shared/fuzzy';
 import {
   LabelContent,
+  SmallImageCandidate,
   appliesTo,
   attributesById,
   resolveImage,
   resolveLines,
+  resolveSmallImages,
 } from '../label-fields';
 import { gridSize, labelsPerPage, paginate } from '../label-layout';
 import { LabelPrintState, PrintItem } from '../label-print-state';
 import { LabelSheets } from '../label-sheets/label-sheets';
-import { LabelService, SheetFormat, Template } from '../label.service';
+import { ImagePosition, LabelService, SheetFormat, Template } from '../label.service';
 import { readNumber } from '../number-field';
 
 const MAX_RESULTS = 20;
@@ -37,6 +39,9 @@ interface ResolvedRow extends PrintItem {
   entry: Summary;
   matching: Template[];
   template: Template | null;
+  smallCandidates: SmallImageCandidate[];
+  selectedSmallIds: number[];
+  showSmallPicker: boolean;
 }
 
 export interface PrintGroup {
@@ -86,18 +91,36 @@ export class LabelPrint implements OnInit {
     return fuzzyFilter([...this.all().values()], query, searchText).slice(0, MAX_RESULTS);
   });
 
-  /** Selected rows with their matching templates and the resolved template. */
-  protected readonly rows = computed(() => {
+  /** Selected rows with their matching templates, resolved template and small image info. */
+  protected readonly rows = computed<ResolvedRow[]>(() => {
     const templates = this.templates();
     const preferredId = this.state.preferredTemplateId();
+    const loadedMap = this.loaded();
     return this.state.items().flatMap((item) => {
       const entry = this.all().get(item.entryId);
       if (!entry) return [];
       const matching = templates.filter((t) => appliesTo(t, entry.plantType.id));
       const template = resolveTemplate(matching, item.templateId, preferredId, entry.plantType.id);
-      return [{ ...item, entry, matching, template }];
+      const showSmallPicker = Boolean(
+        template &&
+        template.image.position !== ImagePosition.ImageNone &&
+        template.image.smallCount > 0,
+      );
+      const full = loadedMap.get(item.entryId);
+      const smallCandidates = (full?.images ?? []).filter((img) => !img.isCover);
+      const selectedSmallIds = resolveSelectedIds(
+        smallCandidates,
+        item.imageIds,
+        template?.image.smallCount ?? 0,
+      );
+      return [
+        { ...item, entry, matching, template, smallCandidates, selectedSmallIds, showSmallPicker },
+      ];
     });
   });
+
+  /** Keys of rows whose small-image picker is currently expanded. */
+  protected readonly expandedPickers = signal<ReadonlySet<number>>(new Set());
 
   /** Number for "Anzahl für alle setzen". */
   protected readonly countForAll = signal(1);
@@ -163,9 +186,11 @@ export class LabelPrint implements OnInit {
     const attributes = attributesById(this.schema.types());
     return this.rawGroups().map((g, index) => {
       const labels = g.rows.flatMap((r) => {
+        const full = this.loaded().get(r.entryId)!;
         const content: LabelContent = {
-          lines: resolveLines(g.template.fields, this.loaded().get(r.entryId)!, attributes),
+          lines: resolveLines(g.template.fields, full, attributes),
           image: resolveImage(g.template.image, r.entry.coverUrl),
+          smallImages: resolveSmallImages(g.template.image, full.images ?? [], r.imageIds),
         };
         return new Array<LabelContent>(r.count).fill(content);
       });
@@ -252,6 +277,7 @@ export class LabelPrint implements OnInit {
         entryId,
         count,
         templateId: this.fittingTemplateId(entryId, validTemplateId),
+        imageIds: null,
       }));
       this.state.items.set(next);
     } else if (validTemplateId !== null) {
@@ -302,6 +328,7 @@ export class LabelPrint implements OnInit {
           entryId: e.id,
           count: 1,
           templateId: resolved?.id ?? null,
+          imageIds: null,
         },
       ]);
     }
@@ -343,6 +370,49 @@ export class LabelPrint implements OnInit {
     this.state.items.update((items) =>
       items.map((i) => (i.key === key ? { ...i, templateId: id } : i)),
     );
+  }
+
+  protected toggleSmallPicker(key: number): void {
+    this.expandedPickers.update((set) => {
+      const next = new Set(set);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  protected toggleSmallImage(row: ResolvedRow, imageId: number): void {
+    const limit = row.template?.image.smallCount ?? 0;
+    const current =
+      row.imageIds === null
+        ? row.smallCandidates.slice(0, limit).map((c) => c.id)
+        : row.imageIds.filter((id) => row.smallCandidates.some((c) => c.id === id));
+    const idx = current.indexOf(imageId);
+    let next: number[];
+    if (idx >= 0) {
+      next = current.filter((id) => id !== imageId);
+    } else {
+      if (current.length >= limit) return;
+      next = [...current, imageId];
+    }
+    this.state.items.update((items) =>
+      items.map((i) => (i.key === row.key ? { ...i, imageIds: next } : i)),
+    );
+  }
+
+  protected resetSmallImages(key: number): void {
+    this.state.items.update((items) =>
+      items.map((i) => (i.key === key ? { ...i, imageIds: null } : i)),
+    );
+  }
+
+  protected smallPosition(row: ResolvedRow, imageId: number): number {
+    return row.selectedSmallIds.indexOf(imageId) + 1;
+  }
+
+  protected isSmallDisabled(row: ResolvedRow, imageId: number): boolean {
+    if (row.selectedSmallIds.includes(imageId)) return false;
+    return row.selectedSmallIds.length >= (row.template?.image.smallCount ?? 0);
   }
 
   protected applyTemplateForAll(): void {
@@ -400,13 +470,15 @@ export class LabelPrint implements OnInit {
   /** True while waiting for images before printing. */
   protected readonly preparing = signal(false);
 
-  /** Opens the print dialog of the system once all images of all groups are loaded. */
+  /** Opens the print dialog of the system once all images on the label sheets are loaded. */
   protected async print(): Promise<void> {
     if (!this.groups().length || this.preparing()) return;
     const page = this.host.nativeElement;
-    // Images that are still loading would be missing on paper. Checked again after
-    // waiting, because the selection may have changed. Broken images count as complete.
-    const pending = () => [...page.querySelectorAll('img')].filter((img) => !img.complete);
+    // Only wait for images inside app-label-sheets so lazy thumbnails in the picker never block printing.
+    const pending = () =>
+      [...page.querySelectorAll<HTMLImageElement>('app-label-sheets img')].filter(
+        (img) => !img.complete,
+      );
     for (let images = pending(); images.length; images = pending()) {
       this.preparing.set(true);
       await Promise.all(images.map(settled));
@@ -459,4 +531,18 @@ function parseIdList(text: string | undefined): number[] {
     .split(',')
     .map((part) => positiveInt(part.trim()))
     .filter((n): n is number => n !== null);
+}
+
+/** Returns the effective selected image IDs for a row, capped to limit. */
+function resolveSelectedIds(
+  candidates: readonly SmallImageCandidate[],
+  imageIds: readonly number[] | null,
+  limit: number,
+): number[] {
+  if (limit <= 0) return [];
+  const chosen =
+    imageIds === null
+      ? candidates.map((c) => c.id)
+      : imageIds.filter((id) => candidates.some((c) => c.id === id));
+  return chosen.slice(0, limit);
 }

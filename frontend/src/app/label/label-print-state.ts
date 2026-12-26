@@ -1,11 +1,12 @@
 import { Injectable, signal } from '@angular/core';
 
-/** A row to print: an entry, how many labels, and which template (null = automatic). */
+/** A row to print: an entry, how many labels, which template (null = automatic) and small images (null = automatic). */
 export interface PrintItem {
   key: number;
   entryId: number;
   count: number;
   templateId: number | null;
+  imageIds: number[] | null;
 }
 
 /**

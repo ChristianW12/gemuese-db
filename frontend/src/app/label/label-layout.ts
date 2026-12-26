@@ -1,4 +1,4 @@
-import type { LabelField, SheetFormatInput } from './label.service';
+import type { ImageSettings, LabelField, SheetFormatInput } from './label.service';
 
 /** A4 portrait in millimeters. */
 export const PAGE_WIDTH = 210;
@@ -116,6 +116,15 @@ export function estimatedHeight(fields: readonly Pick<LabelField, 'fontSize' | '
 
 /** Gap between the cover image and the text in mm. */
 export const IMAGE_GAP_MM = 2;
+/** Gap between the cover image and the small image row (and between small images) in mm. */
+export const SMALL_GAP_MM = 1;
+
+/** Computed edge lengths and total block height for the cover and small image row (in mm). */
+export interface ImageLayout {
+  cover: number;
+  small: number;
+  height: number;
+}
 
 /**
  * Edge length in mm the image really gets. Next to the text it never exceeds
@@ -132,6 +141,39 @@ export function imageSize(
   const height = label.labelHeight - 2 * padding;
   const limit = position === 'top' ? Math.min(width, height / 2) : Math.min(height, width / 2);
   return Math.max(0, Math.min(size, limit));
+}
+
+/**
+ * Computes cover and small-image sizes in mm. Always uses the template's
+ * configured smallCount so cover and small images stay uniform across labels.
+ */
+export function imageLayout(
+  settings: ImageSettings,
+  label: Pick<SheetGrid, 'labelWidth' | 'labelHeight'>,
+  padding: number,
+): ImageLayout {
+  if (settings.position === 'none') return { cover: 0, small: 0, height: 0 };
+  const n = Math.max(0, Math.trunc(settings.smallCount || 0));
+  if (n === 0) {
+    const cover = imageSize(settings.size, label, padding, settings.position);
+    return { cover, small: 0, height: cover };
+  }
+
+  const w = label.labelWidth - 2 * padding;
+  const h = label.labelHeight - 2 * padding;
+  if (w <= 0 || h <= 0) return { cover: 0, small: 0, height: 0 };
+
+  const isTop = settings.position === 'top';
+  const block = isTop ? h / 2 : h;
+  const s0 = Math.min(settings.smallSize, block / 3);
+  const widthLimit = isTop ? w : w / 2;
+  const cover = Math.max(0, Math.min(settings.size, widthLimit, block - s0 - SMALL_GAP_MM));
+  if (cover === 0) return { cover: 0, small: 0, height: 0 };
+
+  const row = isTop ? w : cover;
+  const small = Math.max(0, Math.min(s0, (row - (n - 1) * SMALL_GAP_MM) / n));
+  const height = small > 0 ? cover + SMALL_GAP_MM + small : cover;
+  return { cover, small, height };
 }
 
 /** Reads a number typed with a decimal comma or point; NaN if it is not a number. */

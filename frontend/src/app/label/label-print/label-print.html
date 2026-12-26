@@ -118,6 +118,75 @@
                         </option>
                       }
                     </select>
+                    @if (r.showSmallPicker) {
+                      @let maxSmall = r.template!.image.smallCount;
+                      <div>
+                        <button
+                          type="button"
+                          (click)="toggleSmallPicker(r.key)"
+                          [attr.aria-expanded]="expandedPickers().has(r.key)"
+                          class="text-xs font-medium text-green-800 hover:underline"
+                        >
+                          Kleine Bilder: {{ r.selectedSmallIds.length }} von {{ maxSmall }}
+                        </button>
+                        @if (expandedPickers().has(r.key)) {
+                          <div
+                            class="mt-2 space-y-2 rounded-md border border-stone-200 bg-stone-50 p-2.5"
+                          >
+                            @if (r.smallCandidates.length) {
+                              <div class="flex flex-wrap gap-2">
+                                @for (img of r.smallCandidates; track img.id; let i = $index) {
+                                  @let pos = smallPosition(r, img.id);
+                                  @let disabled = isSmallDisabled(r, img.id);
+                                  <button
+                                    type="button"
+                                    (click)="toggleSmallImage(r, img.id)"
+                                    [disabled]="disabled"
+                                    [attr.aria-pressed]="pos > 0"
+                                    [attr.aria-label]="
+                                      pos > 0
+                                        ? 'Bild ' + (i + 1) + ' abwählen (Position ' + pos + ')'
+                                        : 'Bild ' + (i + 1) + ' auswählen'
+                                    "
+                                    class="relative h-14 w-14 overflow-hidden rounded border bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                                    [class]="
+                                      pos > 0
+                                        ? 'border-green-700 ring-2 ring-green-700'
+                                        : 'border-stone-300 hover:border-stone-400'
+                                    "
+                                  >
+                                    <img
+                                      [src]="img.url"
+                                      alt=""
+                                      loading="lazy"
+                                      class="h-full w-full object-cover"
+                                    />
+                                    @if (pos > 0) {
+                                      <span
+                                        class="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-700 text-[11px] font-semibold text-white"
+                                        >{{ pos }}</span
+                                      >
+                                    }
+                                  </button>
+                                }
+                              </div>
+                              <div class="flex items-center justify-between text-xs text-stone-500">
+                                <span>Reihenfolge wie angeklickt.</span>
+                                <button
+                                  type="button"
+                                  (click)="resetSmallImages(r.key)"
+                                  class="font-medium text-stone-700 hover:underline"
+                                >
+                                  Automatisch
+                                </button>
+                              </div>
+                            } @else {
+                              <p class="text-xs text-stone-500">Keine weiteren Bilder vorhanden</p>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
                   } @else {
                     <p class="text-xs text-red-700">Keine passende Vorlage</p>
                   }

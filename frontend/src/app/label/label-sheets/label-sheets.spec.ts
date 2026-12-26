@@ -5,9 +5,14 @@ import { ImagePosition, SheetFormat } from '../label.service';
 import { testFormats } from '../label.test-data';
 import { LabelSheets } from './label-sheets';
 
-const label = (text: string, image: string | null = null): LabelContent => ({
+const label = (
+  text: string,
+  image: string | null = null,
+  smallImages: readonly string[] = [],
+): LabelContent => ({
   lines: [{ text, fontSize: 9, bold: false, align: 'left', maxLines: 1 }],
   image,
+  smallImages,
 });
 
 describe('LabelSheets', () => {
@@ -48,6 +53,8 @@ describe('LabelSheets', () => {
       position: ImagePosition.ImageRight,
       size: 50,
       hideIfMissing: false,
+      smallCount: 0,
+      smallSize: 8,
     });
     fixture.componentRef.setInput('pages', [
       [label('Bild', '/images/a.jpg'), label('Frei', ''), label('Ohne')],
@@ -63,6 +70,29 @@ describe('LabelSheets', () => {
     expect(labels[0].querySelector('.image-right')).not.toBeNull();
     expect(boxes[1]!.querySelector('img')).toBeNull();
     expect(boxes[2]).toBeNull();
+  });
+
+  it('shows a row of small images below the cover for left, right and top positions', () => {
+    for (const pos of [ImagePosition.ImageLeft, ImagePosition.ImageRight, ImagePosition.ImageTop]) {
+      const fixture = TestBed.createComponent(LabelSheets);
+      fixture.componentRef.setInput('grid', testFormats[0]);
+      fixture.componentRef.setInput('padding', 2);
+      fixture.componentRef.setInput('image', {
+        position: pos,
+        size: 25,
+        hideIfMissing: true,
+        smallCount: 3,
+        smallSize: 8,
+      });
+      fixture.componentRef.setInput('pages', [
+        [label('Mit Bildern', '/cover.jpg', ['/s1.jpg', '/s2.jpg'])],
+      ]);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const smalls = [...el.querySelectorAll('.small-image img')].map((i) => i.getAttribute('src'));
+      expect(smalls).toEqual(['/s1.jpg', '/s2.jpg']);
+      expect(el.querySelector('.image-block')).not.toBeNull();
+    }
   });
 
   it('shows text as text, never as HTML', () => {

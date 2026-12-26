@@ -225,6 +225,46 @@
                 </span>
               </span>
             </label>
+            <div class="flex flex-wrap gap-4 border-t border-stone-100 pt-4">
+              <div class="w-48">
+                <label for="small-image-count" class="mb-1 block text-xs font-medium text-stone-600"
+                  >Kleine Bilder darunter</label
+                >
+                <select
+                  id="small-image-count"
+                  (change)="changeSmallCount($any($event.target).value)"
+                  class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                >
+                  @for (c of smallCounts; track c.value) {
+                    <option [value]="c.value" [selected]="c.value === image().smallCount">
+                      {{ c.label }}
+                    </option>
+                  }
+                </select>
+              </div>
+              @if (image().smallCount > 0) {
+                <div class="w-40">
+                  <label
+                    for="small-image-size"
+                    class="mb-1 block text-xs font-medium text-stone-600"
+                    >Größe klein (mm)</label
+                  >
+                  <input
+                    id="small-image-size"
+                    type="text"
+                    inputmode="decimal"
+                    [value]="formatDecimal(image().smallSize)"
+                    (change)="changeSmallSize($event)"
+                    class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm tabular-nums focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                  />
+                </div>
+              }
+            </div>
+            @if (image().smallCount > 0) {
+              <p class="text-xs text-stone-500">
+                Welche Bilder erscheinen, wählst du beim Drucken pro Eintrag.
+              </p>
+            }
           }
         </section>
 
@@ -511,6 +551,9 @@
             </div>
             @if (sampleWithoutImage(); as name) {
               <p class="text-xs text-stone-500">„{{ name }}“ hat kein Bild.</p>
+            }
+            @if (sampleSmallImageHint(); as hint) {
+              <p class="text-xs text-stone-500">{{ hint }}</p>
             }
             @if (spaceWarning()) {
               <p

@@ -227,6 +227,37 @@ describe('TemplateBuilder', () => {
       position: 'right',
       size: 25.5,
       hideIfMissing: false,
+      smallCount: 0,
+      smallSize: 8,
+    });
+  });
+
+  it('configures small images below the cover, detects unsaved changes and hides fields without cover', async () => {
+    const { fixture, el, labels } = await render();
+    const change = async (selector: string, value: string) => {
+      const field = el.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+      await settle(fixture);
+    };
+
+    expect(el.querySelector('#small-image-count')).toBeNull();
+    await change('#image-position', 'left');
+    expect(el.querySelector('#small-image-size')).toBeNull();
+
+    await change('#small-image-count', '3');
+    expect(el.textContent).toContain('Nicht gespeicherte Änderungen');
+    expect(el.textContent).toContain('„Afra“ hat keine weiteren Bilder.');
+    await change('#small-image-size', '10,5');
+    expect(el.textContent).toContain(
+      'Welche Bilder erscheinen, wählst du beim Drucken pro Eintrag.',
+    );
+
+    await submit(fixture);
+    expect(labels.createTemplate.mock.calls[0][0].image).toMatchObject({
+      position: 'left',
+      smallCount: 3,
+      smallSize: 10.5,
     });
   });
 
@@ -288,7 +319,13 @@ describe('TemplateBuilder', () => {
   it('subtracts a top image from the available height in the space warning', async () => {
     const top = {
       ...testTemplates[0],
-      image: { position: 'top' as const, size: 15, hideIfMissing: false },
+      image: {
+        position: 'top' as const,
+        size: 15,
+        hideIfMissing: false,
+        smallCount: 0,
+        smallSize: 8,
+      },
       fields: [{ ...newField(Kind.KindName), fontSize: 36, maxLines: 2, id: 1 }],
     };
     const { el } = await render('1', [top as Template]);

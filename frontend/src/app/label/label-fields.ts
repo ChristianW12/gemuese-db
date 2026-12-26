@@ -242,6 +242,8 @@ export const NO_IMAGE: ImageSettings = {
   position: ImagePosition.ImageNone,
   size: 20,
   hideIfMissing: true,
+  smallCount: 0,
+  smallSize: 8,
 };
 
 /**
@@ -253,11 +255,39 @@ export function resolveImage(settings: ImageSettings, coverUrl: string): string 
   return coverUrl || (settings.hideIfMissing ? null : '');
 }
 
+/** Minimal image shape needed to pick small additional images. */
+export interface SmallImageCandidate {
+  id: number;
+  url: string;
+  isCover: boolean;
+}
+
+/**
+ * Resolves the small additional images below the cover. The cover itself is
+ * never repeated. selectedIds === null uses the first non-cover images in
+ * import order; otherwise the selected images in click order (skipping missing ones).
+ */
+export function resolveSmallImages(
+  settings: ImageSettings,
+  images: readonly SmallImageCandidate[],
+  selectedIds: readonly number[] | null,
+): string[] {
+  if (settings.position === ImagePosition.ImageNone || settings.smallCount <= 0) return [];
+  const candidates = images.filter((img) => !img.isCover);
+  const chosen =
+    selectedIds === null
+      ? candidates
+      : selectedIds.flatMap((id) => candidates.find((c) => c.id === id) ?? []);
+  return chosen.slice(0, settings.smallCount).map((img) => img.url);
+}
+
 /** Everything a label shows for one entry. */
 export interface LabelContent {
   lines: readonly LabelLine[];
   /** See resolveImage. */
   image: string | null;
+  /** URLs of small images below the cover (empty string = preview placeholder). */
+  smallImages: readonly string[];
 }
 
 /** Example data for the preview when no entry of the type exists yet. */

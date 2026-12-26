@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { LabelContent } from '../label-fields';
-import { LINE_HEIGHT, imageSize } from '../label-layout';
+import { LINE_HEIGHT, SMALL_GAP_MM, imageLayout } from '../label-layout';
 import { ImagePosition, ImageSettings } from '../label.service';
 
 /**
@@ -11,15 +11,35 @@ import { ImagePosition, ImageSettings } from '../label.service';
   selector: 'app-label-view',
   template: `
     <div class="content" [class.image-right]="imageRight()" [class.image-top]="imageTop()">
-      @if (content().image !== null) {
-        <div
-          class="image"
-          [class.empty]="!content().image"
-          [style.width.mm]="size()"
-          [style.height.mm]="size()"
-        >
-          @if (content().image; as url) {
-            <img [src]="url" alt="" decoding="sync" />
+      @if (showImageBlock()) {
+        <div class="image-block" [style.gap.mm]="smallGap">
+          @if (content().image !== null) {
+            <div
+              class="image"
+              [class.empty]="!content().image"
+              [style.width.mm]="layout().cover"
+              [style.height.mm]="layout().cover"
+            >
+              @if (content().image; as url) {
+                <img [src]="url" alt="" decoding="sync" />
+              }
+            </div>
+          }
+          @if (showSmallRow()) {
+            <div class="small-row" [style.gap.mm]="smallGap">
+              @for (url of content().smallImages; track $index) {
+                <div
+                  class="small-image"
+                  [class.empty]="!url"
+                  [style.width.mm]="layout().small"
+                  [style.height.mm]="layout().small"
+                >
+                  @if (url) {
+                    <img [src]="url" alt="" decoding="sync" />
+                  }
+                </div>
+              }
+            </div>
           }
         </div>
       }
@@ -63,7 +83,21 @@ import { ImagePosition, ImageSettings } from '../label.service';
     .image-top .text {
       width: 100%;
     }
+    .image-block {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      align-items: center;
+    }
     .image {
+      flex: none;
+    }
+    .small-row {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+    }
+    .small-image {
       flex: none;
     }
     /* Shows on screen that the space is reserved. Never printed. */
@@ -115,14 +149,22 @@ export class LabelView {
     () => this.image()?.position === ImagePosition.ImageRight,
   );
   protected readonly imageTop = computed(() => this.image()?.position === ImagePosition.ImageTop);
-  protected readonly size = computed(() =>
-    imageSize(
-      this.image()?.size ?? 0,
+  protected readonly layout = computed(() => {
+    const settings = this.image();
+    if (!settings) return { cover: 0, small: 0, height: 0 };
+    return imageLayout(
+      settings,
       { labelWidth: this.width(), labelHeight: this.height() },
       this.padding(),
-      this.image()?.position,
-    ),
+    );
+  });
+  protected readonly showSmallRow = computed(
+    () => this.content().smallImages.length > 0 && this.layout().small > 0,
+  );
+  protected readonly showImageBlock = computed(
+    () => this.content().image !== null || this.showSmallRow(),
   );
 
   protected readonly lineHeight = LINE_HEIGHT;
+  protected readonly smallGap = SMALL_GAP_MM;
 }

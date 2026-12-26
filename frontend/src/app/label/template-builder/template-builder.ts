@@ -31,6 +31,7 @@ import {
   newField,
   resolveImage,
   resolveLines,
+  resolveSmallImages,
   sampleData,
   syncFieldLinks,
   typesInScope,
@@ -39,7 +40,7 @@ import {
   IMAGE_GAP_MM,
   estimatedHeight,
   formatDecimal,
-  imageSize,
+  imageLayout,
   labelsPerPage,
 } from '../label-layout';
 import { LabelSheets } from '../label-sheets/label-sheets';
@@ -93,6 +94,14 @@ export class TemplateBuilder implements OnInit {
     { value: ImagePosition.ImageLeft, label: 'Links neben dem Text' },
     { value: ImagePosition.ImageRight, label: 'Rechts neben dem Text' },
     { value: ImagePosition.ImageTop, label: 'Über dem Text' },
+  ];
+  protected readonly smallCounts = [
+    { value: 0, label: 'Keine' },
+    { value: 1, label: '1' },
+    { value: 2, label: '2' },
+    { value: 3, label: '3' },
+    { value: 4, label: '4' },
+    { value: 5, label: '5' },
   ];
   protected readonly canBeMissing = canBeMissing;
   protected readonly formatDecimal = formatDecimal;
@@ -238,11 +247,23 @@ export class TemplateBuilder implements OnInit {
 
   protected readonly content = computed<LabelContent>(() => {
     const sample = this.sample();
-    // Without an entry the preview shows at least where the image will be.
+    const imgSettings = this.image();
+    // Without an entry the preview shows at least where the image(s) will be.
     const image = sample
-      ? resolveImage(this.image(), sample.coverUrl)
-      : resolveImage({ ...this.image(), hideIfMissing: false }, '');
-    return { lines: this.lines(), image };
+      ? resolveImage(imgSettings, sample.coverUrl)
+      : resolveImage({ ...imgSettings, hideIfMissing: false }, '');
+    let smallImages: string[] = [];
+    if (imgSettings.position !== ImagePosition.ImageNone && imgSettings.smallCount > 0) {
+      if (!sample) {
+        smallImages = new Array<string>(imgSettings.smallCount).fill('');
+      } else {
+        const full = this.sampleEntry();
+        if (full?.id === sample.id) {
+          smallImages = resolveSmallImages(imgSettings, full.images ?? [], null);
+        }
+      }
+    }
+    return { lines: this.lines(), image, smallImages };
   });
   /** Explains why the preview shows no image. */
   protected readonly sampleWithoutImage = computed(() => {
@@ -250,15 +271,34 @@ export class TemplateBuilder implements OnInit {
     const wanted = this.image().position !== ImagePosition.ImageNone;
     return wanted && sample && !sample.coverUrl ? sample.name : '';
   });
+  /** Explains when the sample entry has fewer additional images than smallCount. */
+  protected readonly sampleSmallImageHint = computed(() => {
+    const sample = this.sample();
+    const full = this.sampleEntry();
+    const { position, smallCount } = this.image();
+    if (!sample || position === ImagePosition.ImageNone || smallCount <= 0) return '';
+    if (full?.id !== sample.id) return '';
+    const extra = (full.images ?? []).filter((img) => !img.isCover).length;
+    if (extra >= smallCount) return '';
+    if (extra === 0) return `„${sample.name}“ hat keine weiteren Bilder.`;
+    return `„${sample.name}“ hat nur ${extra} ${extra === 1 ? 'weiteres Bild' : 'weitere Bilder'}.`;
+  });
 
-  /** Hint when the image is printed smaller than chosen. */
+  /** Hint when the cover or small images are printed smaller than chosen. */
   protected readonly imageHint = computed(() => {
     const f = this.format();
-    const { position, size } = this.image();
-    if (!f || position === ImagePosition.ImageNone) return '';
-    const real = imageSize(size, f, this.padding(), position);
-    if (real >= size) return '';
-    return `Auf diesem Etikett wird das Bild auf ${formatDecimal(real)} mm verkleinert, damit Platz für den Text bleibt.`;
+    const img = this.image();
+    if (!f || img.position === ImagePosition.ImageNone) return '';
+    const layout = imageLayout(img, f, this.padding());
+    const parts: string[] = [];
+    if (layout.cover < img.size) {
+      parts.push(`das Cover auf ${formatDecimal(layout.cover)} mm`);
+    }
+    if (img.smallCount > 0 && layout.small < img.smallSize) {
+      parts.push(`die kleinen Bilder auf ${formatDecimal(layout.small)} mm`);
+    }
+    if (!parts.length) return '';
+    return `Auf diesem Etikett wird ${parts.join(' und ')} verkleinert, damit alles Platz hat.`;
   });
 
   /** One full sheet with the sample label on every position. */
@@ -285,10 +325,10 @@ export class TemplateBuilder implements OnInit {
     if (inner <= 0) {
       return 'Der Innenabstand lässt auf dem Etikett keinen Platz für Inhalt.';
     }
-    const { position, size } = this.image();
+    const img = this.image();
     const usedByImage =
-      position === ImagePosition.ImageTop
-        ? imageSize(size, f, this.padding(), position) + IMAGE_GAP_MM
+      img.position === ImagePosition.ImageTop
+        ? imageLayout(img, f, this.padding()).height + IMAGE_GAP_MM
         : 0;
     const available = Math.max(0, inner - usedByImage);
     const needed = estimatedHeight(this.fields());
@@ -431,6 +471,16 @@ export class TemplateBuilder implements OnInit {
   protected changeImageSize(event: Event): void {
     this.changeImage({
       size: readNumber(event, { min: 5, max: 200, previous: this.image().size }),
+    });
+  }
+
+  protected changeSmallCount(value: string): void {
+    this.changeImage({ smallCount: Number(value) });
+  }
+
+  protected changeSmallSize(event: Event): void {
+    this.changeImage({
+      smallSize: readNumber(event, { min: 4, max: 30, previous: this.image().smallSize }),
     });
   }
 

@@ -9,6 +9,7 @@ import {
   newField,
   resolveImage,
   resolveLines,
+  resolveSmallImages,
   sampleData,
   syncFieldLinks,
   typesInScope,
@@ -107,6 +108,35 @@ describe('resolveImage', () => {
     expect(resolveImage(left, '/images/a.jpg')).toBe('/images/a.jpg');
     expect(resolveImage(left, '')).toBeNull();
     expect(resolveImage({ ...left, hideIfMissing: false }, '')).toBe('');
+  });
+});
+
+describe('resolveSmallImages', () => {
+  const imgs = [
+    { id: 1, url: '/cover.jpg', isCover: true },
+    { id: 2, url: '/a.jpg', isCover: false },
+    { id: 3, url: '/b.jpg', isCover: false },
+    { id: 4, url: '/c.jpg', isCover: false },
+    { id: 5, url: '/d.jpg', isCover: false },
+  ];
+  const cfg = { ...NO_IMAGE, position: ImagePosition.ImageLeft, smallCount: 3 };
+
+  it('returns empty when cover or small images are off', () => {
+    expect(resolveSmallImages(NO_IMAGE, imgs, null)).toEqual([]);
+    expect(resolveSmallImages({ ...cfg, smallCount: 0 }, imgs, null)).toEqual([]);
+  });
+
+  it('takes the first non-cover images automatically up to smallCount', () => {
+    expect(resolveSmallImages(cfg, imgs, null)).toEqual(['/a.jpg', '/b.jpg', '/c.jpg']);
+  });
+
+  it('uses explicit selection order, skips deleted images and excludes the cover', () => {
+    expect(resolveSmallImages(cfg, imgs, [5, 1, 99, 2])).toEqual(['/d.jpg', '/a.jpg']);
+    expect(resolveSmallImages(cfg, imgs, [])).toEqual([]);
+    expect(resolveSmallImages({ ...cfg, smallCount: 2 }, imgs, [5, 3, 2])).toEqual([
+      '/d.jpg',
+      '/b.jpg',
+    ]);
   });
 });
 

@@ -210,10 +210,10 @@ describe('LabelPrint', () => {
     const { el, button } = await render({ eintrag: '1' });
     const state = TestBed.inject(LabelPrintState);
     state.items.set([
-      { key: 1, entryId: 1, count: 500, templateId: 2 },
-      { key: 2, entryId: 2, count: 500, templateId: 2 },
-      { key: 3, entryId: 3, count: 500, templateId: 1 },
-      { key: 4, entryId: 4, count: 501, templateId: 1 },
+      { key: 1, entryId: 1, count: 500, templateId: 2, imageIds: null },
+      { key: 2, entryId: 2, count: 500, templateId: 2, imageIds: null },
+      { key: 3, entryId: 3, count: 500, templateId: 1, imageIds: null },
+      { key: 4, entryId: 4, count: 501, templateId: 1, imageIds: null },
     ]);
     await new Promise((resolve) => setTimeout(resolve));
     TestBed.tick();
@@ -227,11 +227,23 @@ describe('LabelPrint', () => {
     print.mockClear();
     const t1: Template = {
       ...testTemplates[0],
-      image: { position: ImagePosition.ImageLeft, size: 20, hideIfMissing: true },
+      image: {
+        position: ImagePosition.ImageLeft,
+        size: 20,
+        hideIfMissing: true,
+        smallCount: 0,
+        smallSize: 8,
+      },
     };
     const t2: Template = {
       ...testTemplates[1],
-      image: { position: ImagePosition.ImageLeft, size: 20, hideIfMissing: true },
+      image: {
+        position: ImagePosition.ImageLeft,
+        size: 20,
+        hideIfMissing: true,
+        smallCount: 0,
+        smallSize: 8,
+      },
     };
     const entries = testEntries.map((e) =>
       e.id === 1
@@ -266,5 +278,169 @@ describe('LabelPrint', () => {
   it('asks for a template first', async () => {
     const { el } = await render({}, []);
     expect(el.textContent).toContain('Erste Vorlage anlegen');
+  });
+
+  describe('small images', () => {
+    const withSmall = (id: number, name: string, smallCount: number): Template => ({
+      ...testTemplates[0],
+      id,
+      name,
+      image: {
+        position: ImagePosition.ImageLeft,
+        size: 25,
+        hideIfMissing: true,
+        smallCount,
+        smallSize: 8,
+      },
+    });
+    const entryWithImages = (id: number) => {
+      const base = testEntry(id);
+      if (id === 1) {
+        return {
+          ...base,
+          coverUrl: '/cover.jpg',
+          images: [
+            { id: 10, url: '/cover.jpg', isCover: true, updatedAt: '' },
+            { id: 11, url: '/s1.jpg', isCover: false, updatedAt: '' },
+            { id: 12, url: '/s2.jpg', isCover: false, updatedAt: '' },
+            { id: 13, url: '/s3.jpg', isCover: false, updatedAt: '' },
+          ],
+        };
+      }
+      return base;
+    };
+
+    async function renderSmall(params: Record<string, string>, templates: Template[]) {
+      const entries = testEntries.map((e) => (e.id === 1 ? { ...e, coverUrl: '/cover.jpg' } : e));
+      TestBed.configureTestingModule({
+        imports: [LabelPrint],
+        providers: [
+          provideRouter([]),
+          {
+            provide: LabelService,
+            useValue: {
+              templates: signal(templates),
+              formats: signal(testFormats),
+              load: () => Promise.resolve(),
+            },
+          },
+          {
+            provide: SchemaService,
+            useValue: { types: signal(testTypes), load: () => Promise.resolve() },
+          },
+          {
+            provide: EntryService,
+            useValue: {
+              list: () => Promise.resolve(entries),
+              get: (id: number) => Promise.resolve(entryWithImages(id)),
+            },
+          },
+        ],
+      });
+      return open(params);
+    }
+
+    const labelSmallSrcs = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-label-sheets .small-image img')].map((i) =>
+        i.getAttribute('src'),
+      );
+
+    it('preselects the first non-cover images, lets the user pick order and disables at max', async () => {
+      const { el, button, update } = await renderSmall({ eintrag: '1' }, [
+        withSmall(1, 'Klein', 2),
+      ]);
+      expect(labelSmallSrcs(el)).toEqual(['/s1.jpg', '/s2.jpg']);
+      expect(button('Kleine Bilder: 2 von 2')).toBeDefined();
+
+      button('Kleine Bilder: 2 von 2').click();
+      await update();
+
+      // At limit: unselected third thumbnail is disabled.
+      const btn = (label: string) =>
+        el.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+      expect(btn('Bild 3 auswählen').disabled).toBe(true);
+
+      // Deselect first, select third -> order is [s2, s3].
+      btn('Bild 1 abwählen (Position 1)').click();
+      await update();
+      btn('Bild 3 auswählen').click();
+      await update();
+      expect(labelSmallSrcs(el)).toEqual(['/s2.jpg', '/s3.jpg']);
+
+      // Reopening keeps the selection.
+      const reopened = await open();
+      expect(labelSmallSrcs(reopened.el)).toEqual(['/s2.jpg', '/s3.jpg']);
+
+      // Automatisch restores the first non-cover images.
+      reopened.button('Kleine Bilder: 2 von 2').click();
+      await reopened.update();
+      reopened.button('Automatisch').click();
+      await reopened.update();
+      expect(labelSmallSrcs(reopened.el)).toEqual(['/s1.jpg', '/s2.jpg']);
+    });
+
+    it('keeps explicit selection when switching to a template with fewer small images', async () => {
+      const { el, button, select, update } = await renderSmall({ eintrag: '1' }, [
+        withSmall(1, 'Zwei', 2),
+        withSmall(2, 'Eins', 1),
+      ]);
+      button('Kleine Bilder: 2 von 2').click();
+      await update();
+      el.querySelector<HTMLButtonElement>('[aria-label="Bild 1 abwählen (Position 1)"]')!.click();
+      await update();
+      el.querySelector<HTMLButtonElement>('[aria-label="Bild 3 auswählen"]')!.click();
+      await update();
+      expect(labelSmallSrcs(el)).toEqual(['/s2.jpg', '/s3.jpg']);
+
+      await select('[aria-label="Vorlage für „Ochsenherz“"]', '2');
+      expect(labelSmallSrcs(el)).toEqual(['/s2.jpg']);
+      await select('[aria-label="Vorlage für „Ochsenherz“"]', '1');
+      expect(labelSmallSrcs(el)).toEqual(['/s2.jpg', '/s3.jpg']);
+    });
+
+    it('shows a hint when the entry has no additional images', async () => {
+      const { el, button, update } = await renderSmall({ eintrag: '3' }, [
+        withSmall(1, 'Klein', 2),
+      ]);
+      button('Kleine Bilder: 0 von 2').click();
+      await update();
+      expect(el.textContent).toContain('Keine weiteren Bilder vorhanden');
+    });
+
+    it('ignores unloaded picker thumbnails but waits for unloaded small images on labels', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      print.mockClear();
+      const { el, button, update } = await renderSmall({ eintrag: '1' }, [
+        withSmall(1, 'Klein', 2),
+      ]);
+      button('Kleine Bilder: 2 von 2').click();
+      await update();
+
+      // Sheet images are complete; only the picker thumbnail is still unloaded.
+      const sheetImgs = [...el.querySelectorAll<HTMLImageElement>('app-label-sheets img')];
+      const sheetSpies = sheetImgs.map((img) =>
+        vi.spyOn(img, 'complete', 'get').mockReturnValue(true),
+      );
+      const thumb = el.querySelector<HTMLImageElement>('img[loading="lazy"]')!;
+      vi.spyOn(thumb, 'complete', 'get').mockReturnValue(false);
+      button('Drucken').click();
+      await update();
+      expect(print).toHaveBeenCalledTimes(1);
+
+      // Unloaded small image on the sheet MUST block printing.
+      print.mockClear();
+      const smallIdx = sheetImgs.findIndex((img) => img.closest('.small-image'));
+      const sheetSmall = sheetImgs[smallIdx];
+      const smallComplete = sheetSpies[smallIdx];
+      smallComplete.mockReturnValue(false);
+      button('Drucken').click();
+      await update();
+      expect(print).not.toHaveBeenCalled();
+
+      smallComplete.mockReturnValue(true);
+      sheetSmall.dispatchEvent(new Event('load'));
+      await update();
+      expect(print).toHaveBeenCalledTimes(1);
+    });
   });
 });

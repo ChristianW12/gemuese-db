@@ -4,12 +4,14 @@ import {
   formatDecimal,
   gridError,
   gridSize,
+  imageLayout,
   imageSize,
   labelPosition,
   labelsPerPage,
   paginate,
   parseDecimal,
 } from './label-layout';
+import { ImagePosition } from './label.service';
 import { testFormats } from './label.test-data';
 
 const [small, cut] = testFormats;
@@ -174,6 +176,70 @@ describe('imageSize', () => {
     expect(imageSize(50, { labelWidth: 70, labelHeight: 37 }, 2, 'top')).toBe(16.5);
     expect(imageSize(20, { labelWidth: 40, labelHeight: 80 }, 2, 'top')).toBe(20);
     expect(imageSize(20, { labelWidth: 40, labelHeight: 40 }, 25, 'top')).toBe(0);
+  });
+});
+
+describe('imageLayout', () => {
+  const s = (position: ImagePosition, size: number, smallCount: number, smallSize = 8) => ({
+    position,
+    size,
+    hideIfMissing: true,
+    smallCount,
+    smallSize,
+  });
+
+  it('matches the planned table values (padding 2 mm)', () => {
+    const landscape = { labelWidth: 70, labelHeight: 37 };
+    const portrait = { labelWidth: 40, labelHeight: 80 };
+
+    const r1 = imageLayout(s(ImagePosition.ImageLeft, 25, 0), landscape, 2);
+    expect(r1.cover).toBeCloseTo(25, 2);
+    expect(r1.small).toBe(0);
+    expect(r1.height).toBeCloseTo(25, 2);
+
+    const r2 = imageLayout(s(ImagePosition.ImageLeft, 25, 3, 8), landscape, 2);
+    expect(r2.cover).toBeCloseTo(24, 2);
+    expect(r2.small).toBeCloseTo(7.33, 2);
+
+    const r3 = imageLayout(s(ImagePosition.ImageLeft, 20, 1, 8), landscape, 2);
+    expect(r3.cover).toBeCloseTo(20, 2);
+    expect(r3.small).toBeCloseTo(8, 2);
+
+    const r4 = imageLayout(s(ImagePosition.ImageLeft, 20, 5, 8), landscape, 2);
+    expect(r4.cover).toBeCloseTo(20, 2);
+    expect(r4.small).toBeCloseTo(3.2, 2);
+
+    const r5 = imageLayout(s(ImagePosition.ImageTop, 30, 3, 8), portrait, 2);
+    expect(r5.cover).toBeCloseTo(29, 2);
+    expect(r5.small).toBeCloseTo(8, 2);
+
+    const r6 = imageLayout(s(ImagePosition.ImageTop, 20, 3, 8), portrait, 2);
+    expect(r6.cover).toBeCloseTo(20, 2);
+    expect(r6.small).toBeCloseTo(8, 2);
+  });
+
+  it('returns zero for tiny labels and never overflows block height or row width', () => {
+    expect(
+      imageLayout(s(ImagePosition.ImageLeft, 20, 3, 8), { labelWidth: 4, labelHeight: 4 }, 2),
+    ).toEqual({
+      cover: 0,
+      small: 0,
+      height: 0,
+    });
+    expect(
+      imageLayout(s(ImagePosition.ImageNone, 20, 3, 8), { labelWidth: 70, labelHeight: 37 }, 2),
+    ).toEqual({
+      cover: 0,
+      small: 0,
+      height: 0,
+    });
+    const tiny = imageLayout(
+      s(ImagePosition.ImageLeft, 15, 5, 8),
+      { labelWidth: 30, labelHeight: 15 },
+      2,
+    );
+    expect(tiny.height).toBeLessThanOrEqual(11 + 1e-6);
+    expect(5 * tiny.small + 4).toBeLessThanOrEqual(tiny.cover + 1e-6);
   });
 });
 

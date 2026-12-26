@@ -59,17 +59,25 @@ describe('LabelPrint', () => {
       field.dispatchEvent(new Event(event));
       await update();
     };
+    const select = async (selector: string, value: string) => {
+      const field = el.querySelector<HTMLSelectElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+      await update();
+    };
     const add = async (query: string) => {
       await enter('[type="search"]', query, 'input');
       el.querySelector<HTMLElement>('[aria-label="Suchergebnisse"] button')!.click();
       await update();
     };
-    return { el, update, button, enter, add };
+    return { el, update, button, enter, select, add };
   }
 
-  const templateName = (el: HTMLElement) =>
-    el.querySelector<HTMLSelectElement>('#print-template')!.selectedOptions[0].textContent?.trim();
-  /** Number of printed labels per sheet. */
+  const rowTemplateName = (el: HTMLElement, entryName: string) =>
+    el
+      .querySelector<HTMLSelectElement>(`[aria-label="Vorlage für „${entryName}“"]`)!
+      .selectedOptions[0].textContent?.trim();
+  /** Number of printed labels per sheet across all groups. */
   const sheets = (el: HTMLElement) =>
     [...el.querySelectorAll('.label-page')].map((p) => p.querySelectorAll('app-label-view').length);
   const firstLabel = (el: HTMLElement) =>
@@ -77,48 +85,101 @@ describe('LabelPrint', () => {
       p.textContent?.trim(),
     );
 
-  it('preselects the default template of the type', async () => {
+  it('preselects the default template of each entry type', async () => {
     const { el } = await render({ eintrag: '1' });
-    expect(templateName(el)).toBe('Tomaten');
+    expect(rowTemplateName(el, 'Ochsenherz')).toBe('Tomaten');
     expect(sheets(el)).toEqual([1]);
     expect(firstLabel(el)).toEqual(['Ochsenherz', 'Farbe: Rot']);
     expect(el.textContent).toContain('1 Etikett auf 1 Seite');
   });
 
-  it('uses the first template that fits entries of different types', async () => {
-    const { el, add } = await render({ eintrag: '1' });
-    await add('Afra');
-    expect(templateName(el)).toBe('Alle');
-    expect(sheets(el)).toEqual([2]);
+  it('never mixes two templates on one page, even with the same sheet format', async () => {
+    const { el } = await render({ eintrag: '1,3' });
+    expect(rowTemplateName(el, 'Ochsenherz')).toBe('Tomaten');
+    expect(rowTemplateName(el, 'Afra')).toBe('Alle');
+    expect(sheets(el)).toEqual([1, 1]);
+    expect(el.textContent).toContain('2 Etiketten auf 2 Seiten');
+    expect(el.textContent).toContain('Jede Vorlage beginnt auf einer neuen Seite.');
   });
 
-  it('marks entries the template is not made for and does not print them', async () => {
-    const { el } = await render({ eintrag: '3', vorlage: '2' });
-    expect(templateName(el)).toBe('Tomaten');
-    expect(el.textContent).toContain('Wird nicht gedruckt: Vorlage gilt nicht für Kartoffel');
+  it('merges entries with the same template in order of first appearance', async () => {
+    // Tomate (Tomaten), Kartoffel (Alle), Tomate (Tomaten) -> 2 groups: [Tomaten: 2], [Alle: 1]
+    const { el } = await render({ eintrag: '1,3,2' });
+    expect(sheets(el)).toEqual([2, 1]);
+    expect(el.textContent).toContain('Tomaten: 2 Etiketten, 1 Seite');
+    expect(el.textContent).toContain('Alle: 1 Etikett, 1 Seite');
+  });
+
+  it('applies start position only to the first group', async () => {
+    const { el } = await render({ eintrag: '1,3', anzahl: '24', start: '2' });
+    // Group 1 (Tomaten): 23 + 1 pages; Group 2 (Alle): 1 full page starting at 1.
+    expect(sheets(el)).toEqual([23, 1, 24]);
+    expect(el.textContent).toContain('Startposition für „Tomaten“');
+  });
+
+  it('shows a hint when groups use different sheet formats', async () => {
+    const otherFormat: Template = { ...testTemplates[0], sheetFormatId: 2 };
+    const { el } = await render({ eintrag: '1,3' }, [otherFormat, testTemplates[1]]);
+    expect(el.textContent).toContain('verschiedene Bogenformate');
+  });
+
+  it('marks an entry without a matching template and skips it when printing', async () => {
+    const onlyTomate = [testTemplates[1]];
+    const { el } = await render({ eintrag: '3' }, onlyTomate);
+    expect(el.textContent).toContain('Keine passende Vorlage');
     expect(sheets(el)).toEqual([]);
   });
 
-  it('applies number and start position from the address', async () => {
-    const { el } = await render({ eintrag: '1', anzahl: '24', start: '2' });
-    expect(sheets(el)).toEqual([23, 1]);
-    expect(el.textContent).toContain('24 Etiketten auf 2 Seiten');
+  it('sets a template for all matching entries and hints about skipped ones', async () => {
+    const { el, select, button, update } = await render({ eintrag: '1,3' });
+    await select('#print-template-all', '2'); // Tomaten only
+    button('Setzen').click();
+    await update();
+    expect(rowTemplateName(el, 'Ochsenherz')).toBe('Tomaten');
+    expect(rowTemplateName(el, 'Afra')).toBe('Alle');
+    expect(el.textContent).toContain('Bei 1 Eintrag gilt diese Vorlage nicht');
   });
 
-  it('ignores invalid parameters', async () => {
+  it('allows the same entry with two different templates and increments same template', async () => {
+    const { el, select, add } = await render({ eintrag: '1' });
+    // Adding Ochsenherz again with same template (Tomaten) increments count to 2.
+    await add('Ochsenherz');
+    expect(el.querySelectorAll('[aria-label="Ausgewählte Einträge"] > li').length).toBe(1);
+    expect(
+      el.querySelector<HTMLInputElement>('[aria-label="Anzahl für „Ochsenherz“"]')!.value,
+    ).toBe('2');
+
+    // Switch existing row to "Alle" (count 2), then add Ochsenherz again -> gets default "Tomaten" (count 1).
+    await select('[aria-label="Vorlage für „Ochsenherz“"]', '1');
+    await add('Ochsenherz');
+    expect(el.querySelectorAll('[aria-label="Ausgewählte Einträge"] > li').length).toBe(2);
+    expect(sheets(el)).toEqual([2, 1]);
+  });
+
+  it('ignores invalid parameters and unknown entries', async () => {
     const { el } = await render({ eintrag: '1', vorlage: '99', anzahl: '501', start: '25' });
-    expect(templateName(el)).toBe('Tomaten');
+    expect(rowTemplateName(el, 'Ochsenherz')).toBe('Tomaten');
     expect(sheets(el)).toEqual([1]);
     expect(el.querySelector<HTMLInputElement>('#print-start')!.value).toBe('1');
+
+    const empty = await open({ eintrag: 'abc', anzahl: '3' });
+    // Invalid eintrag keeps the previous selection without crashing.
+    expect(empty.el.textContent).toContain('Ochsenherz');
   });
 
-  it('ignores an unknown entry', async () => {
-    const { el, button } = await render({ eintrag: 'abc', anzahl: '3' });
-    expect(el.textContent).toContain('Noch keine Einträge ausgewählt.');
-    expect(button('Drucken').disabled).toBe(true);
+  it('starts a fresh selection when ?eintrag= is passed even if already selected', async () => {
+    await render({ eintrag: '1', anzahl: '5', start: '3' });
+    const added = await open();
+    await added.add('Afra');
+    expect(sheets(added.el)).toEqual([5, 1]);
+
+    // Navigating with ?eintrag=1 replaces the whole selection and resets start.
+    const fresh = await open({ eintrag: '1' });
+    expect(sheets(fresh.el)).toEqual([1]);
+    expect(fresh.el.querySelector<HTMLInputElement>('#print-start')!.value).toBe('1');
   });
 
-  it('changes the numbers and the start position by hand', async () => {
+  it('changes numbers and start position by hand', async () => {
     const { el, button, enter, add, update } = await render({ eintrag: '1' });
     await add('Königin');
     await enter('[aria-label="Anzahl für „Ochsenherz“"]', '3', 'change');
@@ -145,12 +206,15 @@ describe('LabelPrint', () => {
     expect(el.querySelector<HTMLInputElement>(count)!.value).toBe('1');
   });
 
-  it('refuses more labels than allowed', async () => {
+  it('refuses more than 2000 labels across all groups combined', async () => {
     const { el, button } = await render({ eintrag: '1' });
-    TestBed.inject(LabelPrintState).items.set(
-      [1, 2, 3, 4].map((entryId) => ({ entryId, count: 501 })),
-    );
-    TestBed.inject(LabelPrintState).templateId.set(1);
+    const state = TestBed.inject(LabelPrintState);
+    state.items.set([
+      { key: 1, entryId: 1, count: 500, templateId: 2 },
+      { key: 2, entryId: 2, count: 500, templateId: 2 },
+      { key: 3, entryId: 3, count: 500, templateId: 1 },
+      { key: 4, entryId: 4, count: 501, templateId: 1 },
+    ]);
     await new Promise((resolve) => setTimeout(resolve));
     TestBed.tick();
     expect(el.textContent).toContain('Höchstens 2.000 Etiketten pro Druck');
@@ -158,49 +222,45 @@ describe('LabelPrint', () => {
     expect(sheets(el)).toEqual([]);
   });
 
-  it('opens the print dialog exactly once', async () => {
-    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const { button } = await render({ eintrag: '1' });
-    expect(print).not.toHaveBeenCalled();
-    button('Drucken').click();
-    expect(print).toHaveBeenCalledTimes(1);
-  });
-
-  it('waits for the cover images before printing', async () => {
+  it('waits for cover images across all groups before printing', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     print.mockClear();
-    const withImage: Template = {
+    const t1: Template = {
       ...testTemplates[0],
       image: { position: ImagePosition.ImageLeft, size: 20, hideIfMissing: true },
     };
-    const entries = testEntries.map((e) => (e.id === 1 ? { ...e, coverUrl: '/images/a.jpg' } : e));
-    const { el, button, add, update } = await render({ eintrag: '1' }, [withImage], entries);
-    await add('Afra'); // has no image
+    const t2: Template = {
+      ...testTemplates[1],
+      image: { position: ImagePosition.ImageLeft, size: 20, hideIfMissing: true },
+    };
+    const entries = testEntries.map((e) =>
+      e.id === 1
+        ? { ...e, coverUrl: '/images/a.jpg' }
+        : e.id === 3
+          ? { ...e, coverUrl: '/images/b.jpg' }
+          : e,
+    );
+    const { el, button, update } = await render({ eintrag: '1,3' }, [t1, t2], entries);
     const images = [...el.querySelectorAll('img')];
-    expect(images.map((i) => i.getAttribute('src'))).toEqual(['/images/a.jpg']);
+    expect(images.map((i) => i.getAttribute('src'))).toEqual(['/images/a.jpg', '/images/b.jpg']);
 
-    const complete = vi.spyOn(images[0], 'complete', 'get').mockReturnValue(false);
+    const c0 = vi.spyOn(images[0], 'complete', 'get').mockReturnValue(false);
+    const c1 = vi.spyOn(images[1], 'complete', 'get').mockReturnValue(false);
     button('Drucken').click();
     await update();
     expect(print).not.toHaveBeenCalled();
     expect(button('Bilder werden geladen ...').disabled).toBe(true);
 
-    complete.mockReturnValue(true);
+    c0.mockReturnValue(true);
     images[0].dispatchEvent(new Event('load'));
+    await update();
+    expect(print).not.toHaveBeenCalled();
+
+    c1.mockReturnValue(true);
+    images[1].dispatchEvent(new Event('load'));
     await update();
     expect(print).toHaveBeenCalledTimes(1);
     expect(button('Drucken').disabled).toBe(false);
-  });
-
-  it('keeps the selection, but starts fresh for another entry', async () => {
-    await render({ eintrag: '1', anzahl: '5', vorlage: '1' });
-    const again = await open();
-    expect(sheets(again.el)).toEqual([5]);
-    expect(templateName(again.el)).toBe('Alle');
-
-    const other = await open({ eintrag: '2' });
-    expect(sheets(other.el)).toEqual([1]);
-    expect(firstLabel(other.el)).toEqual(['Goldene Königin', 'Farbe: Gelb']);
   });
 
   it('asks for a template first', async () => {

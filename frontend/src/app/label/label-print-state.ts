@@ -1,9 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 
-/** An entry to print and how many labels of it. */
+/** A row to print: an entry, how many labels, and which template (null = automatic). */
 export interface PrintItem {
+  key: number;
   entryId: number;
   count: number;
+  templateId: number | null;
 }
 
 /**
@@ -13,8 +15,15 @@ export interface PrintItem {
 @Injectable({ providedIn: 'root' })
 export class LabelPrintState {
   readonly items = signal<readonly PrintItem[]>([]);
-  /** Template chosen by the user; null picks a fitting one automatically. */
-  readonly templateId = signal<number | null>(null);
-  /** Position of the first label on the first sheet, counted from 1. */
+  /** Template preselected for newly added entries if it fits their type. */
+  readonly preferredTemplateId = signal<number | null>(null);
+  /** Position of the first label on the first sheet (first group only), from 1. */
   readonly start = signal(1);
+
+  private nextKey = 1;
+
+  /** Returns a unique key for a new row. */
+  createKey(): number {
+    return this.nextKey++;
+  }
 }

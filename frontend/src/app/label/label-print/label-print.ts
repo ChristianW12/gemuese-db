@@ -8,7 +8,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { searchText } from '../../entry/entry-list/entry-filter';
 import { Entry, EntryService, Summary } from '../../entry/entry.service';
 import { SchemaService } from '../../schema/schema.service';
@@ -22,10 +22,10 @@ import {
   resolveImage,
   resolveLines,
 } from '../label-fields';
-import { labelsPerPage, paginate } from '../label-layout';
-import { LabelPrintState } from '../label-print-state';
+import { gridSize, labelsPerPage, paginate } from '../label-layout';
+import { LabelPrintState, PrintItem } from '../label-print-state';
 import { LabelSheets } from '../label-sheets/label-sheets';
-import { LabelService, Template } from '../label.service';
+import { LabelService, SheetFormat, Template } from '../label.service';
 import { readNumber } from '../number-field';
 
 const MAX_RESULTS = 20;
@@ -33,14 +33,27 @@ const MAX_COUNT = 500;
 /** More labels would make the page slow and are most likely a typing error. */
 const MAX_LABELS = 2000;
 
-/** Prints labels for one or more entries on A4 sheets. */
+interface ResolvedRow extends PrintItem {
+  entry: Summary;
+  matching: Template[];
+  template: Template | null;
+}
+
+export interface PrintGroup {
+  template: Template;
+  format: SheetFormat;
+  labelCount: number;
+  pages: (LabelContent | null)[][];
+}
+
+/** Prints labels for one or more entries on A4 sheets, grouped by template. */
 @Component({
   selector: 'app-label-print',
   imports: [RouterLink, LabelSheets],
   templateUrl: './label-print.html',
 })
 export class LabelPrint implements OnInit {
-  // Query parameters, e.g. ?eintrag=5&vorlage=2&anzahl=24&start=3. Invalid ones are ignored.
+  // Query parameters, e.g. ?eintrag=1,3&vorlage=2&anzahl=24&start=3. Invalid ones are ignored.
   readonly eintrag = input<string>();
   readonly vorlage = input<string>();
   readonly anzahl = input<string>();
@@ -50,6 +63,8 @@ export class LabelPrint implements OnInit {
   private readonly schema = inject(SchemaService);
   private readonly entries = inject(EntryService);
   private readonly state = inject(LabelPrintState);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly maxCount = MAX_COUNT;
@@ -68,53 +83,33 @@ export class LabelPrint implements OnInit {
   protected readonly results = computed(() => {
     const query = this.query().trim();
     if (!query) return [];
-    const selected = new Set(this.state.items().map((i) => i.entryId));
-    const rest = [...this.all().values()].filter((e) => !selected.has(e.id));
-    return fuzzyFilter(rest, query, searchText).slice(0, MAX_RESULTS);
+    return fuzzyFilter([...this.all().values()], query, searchText).slice(0, MAX_RESULTS);
   });
 
-  /** Selected entries; fits is false when the template is not made for the type. */
+  /** Selected rows with their matching templates and the resolved template. */
   protected readonly rows = computed(() => {
-    const template = this.template();
+    const templates = this.templates();
+    const preferredId = this.state.preferredTemplateId();
     return this.state.items().flatMap((item) => {
       const entry = this.all().get(item.entryId);
       if (!entry) return [];
-      return [{ ...item, entry, fits: !template || appliesTo(template, entry.plantType.id) }];
+      const matching = templates.filter((t) => appliesTo(t, entry.plantType.id));
+      const template = resolveTemplate(matching, item.templateId, preferredId, entry.plantType.id);
+      return [{ ...item, entry, matching, template }];
     });
   });
 
   /** Number for "Anzahl für alle setzen". */
   protected readonly countForAll = signal(1);
+  /** Template chosen for "Vorlage für alle setzen". */
+  protected readonly templateForAll = signal<number | null>(null);
+  /** Hint after "Vorlage für alle setzen" if some entries did not match. */
+  protected readonly templateForAllHint = signal('');
 
-  // --- Template and sheet ---
+  // --- Groups and sheet ---
 
-  protected readonly template = computed<Template | null>(() => {
-    const templates = this.templates();
-    return (
-      templates.find((t) => t.id === this.state.templateId()) ??
-      automaticTemplate(
-        templates,
-        this.state.items().flatMap((i) => this.all().get(i.entryId)?.plantType.id ?? []),
-      )
-    );
-  });
-  protected readonly format = computed(
-    () => this.labels.formats().find((f) => f.id === this.template()?.sheetFormatId) ?? null,
-  );
+  private readonly printable = computed(() => this.rows().filter((r) => r.template !== null));
 
-  protected readonly perPage = computed(() => {
-    const f = this.format();
-    return f ? labelsPerPage(f) : 1;
-  });
-  /** The remembered position, limited to the current sheet format. */
-  protected readonly startPosition = computed(() => Math.min(this.state.start(), this.perPage()));
-  protected readonly positions = computed(() =>
-    Array.from({ length: this.perPage() }, (_, i) => i + 1),
-  );
-
-  // --- Sheets ---
-
-  private readonly printable = computed(() => this.rows().filter((r) => r.fits));
   protected readonly labelCount = computed(() =>
     this.printable().reduce((sum, r) => sum + r.count, 0),
   );
@@ -125,24 +120,75 @@ export class LabelPrint implements OnInit {
     this.printable().every((r) => this.loaded().has(r.entryId)),
   );
 
-  protected readonly pages = computed<(LabelContent | null)[][]>(() => {
-    const template = this.template();
-    if (!template || this.tooMany() || !this.complete()) return [];
-    const attributes = attributesById(this.schema.types());
-    const labels = this.printable().flatMap((r) => {
-      const content: LabelContent = {
-        lines: resolveLines(template.fields, this.loaded().get(r.entryId)!, attributes),
-        image: resolveImage(template.image, r.entry.coverUrl),
-      };
-      return new Array<LabelContent>(r.count).fill(content);
-    });
-    return paginate(labels, this.perPage(), this.startPosition());
+  /** Printable rows grouped by template in order of first appearance. */
+  private readonly rawGroups = computed(() => {
+    const formats = new Map(this.labels.formats().map((f) => [f.id, f]));
+    const byId = new Map<
+      number,
+      { template: Template; format: SheetFormat; rows: ResolvedRow[] }
+    >();
+    for (const r of this.printable()) {
+      const tpl = r.template!;
+      const format = formats.get(tpl.sheetFormatId);
+      if (!format) continue;
+      let group = byId.get(tpl.id);
+      if (!group) {
+        group = { template: tpl, format, rows: [] };
+        byId.set(tpl.id, group);
+      }
+      group.rows.push(r);
+    }
+    return [...byId.values()];
   });
+
+  protected readonly firstGroup = computed(() => this.rawGroups()[0] ?? null);
+  protected readonly firstPerPage = computed(() => {
+    const g = this.firstGroup();
+    return g ? labelsPerPage(g.format) : 1;
+  });
+  protected readonly firstColumns = computed(() => {
+    const g = this.firstGroup();
+    return g ? gridSize(g.format).columns : 1;
+  });
+  /** The remembered position, limited to the first group's sheet format. */
+  protected readonly startPosition = computed(() =>
+    Math.min(this.state.start(), this.firstPerPage()),
+  );
+  protected readonly positions = computed(() =>
+    Array.from({ length: this.firstPerPage() }, (_, i) => i + 1),
+  );
+
+  protected readonly groups = computed<PrintGroup[]>(() => {
+    if (this.tooMany() || !this.complete()) return [];
+    const attributes = attributesById(this.schema.types());
+    return this.rawGroups().map((g, index) => {
+      const labels = g.rows.flatMap((r) => {
+        const content: LabelContent = {
+          lines: resolveLines(g.template.fields, this.loaded().get(r.entryId)!, attributes),
+          image: resolveImage(g.template.image, r.entry.coverUrl),
+        };
+        return new Array<LabelContent>(r.count).fill(content);
+      });
+      const startPos = index === 0 ? this.startPosition() : 1;
+      const pages = paginate(labels, labelsPerPage(g.format), startPos);
+      const labelCount = g.rows.reduce((sum, r) => sum + r.count, 0);
+      return { template: g.template, format: g.format, labelCount, pages };
+    });
+  });
+
+  protected readonly totalPages = computed(() =>
+    this.groups().reduce((sum, g) => sum + g.pages.length, 0),
+  );
 
   protected readonly summary = computed(() => {
     const labels = this.labelCount();
-    const pages = this.pages().length;
+    const pages = this.totalPages();
     return `${formatNumber(labels)} ${labels === 1 ? 'Etikett' : 'Etiketten'} auf ${formatNumber(pages)} ${pages === 1 ? 'Seite' : 'Seiten'}`;
+  });
+
+  protected readonly differentFormats = computed(() => {
+    const ids = new Set(this.groups().map((g) => g.format.id));
+    return ids.size > 1;
   });
 
   constructor() {
@@ -156,7 +202,7 @@ export class LabelPrint implements OnInit {
           (err) => {
             // For example deleted meanwhile: without its data it cannot be printed.
             this.requested.delete(entryId);
-            this.remove(entryId);
+            this.removeEntry(entryId);
             this.error.set(errorMessage(err));
           },
         );
@@ -174,6 +220,8 @@ export class LabelPrint implements OnInit {
       this.all.set(new Map(list.map((e) => [e.id, e])));
       // The remembered selection may contain entries that were deleted.
       this.state.items.update((items) => items.filter((i) => this.all().has(i.entryId)));
+      const firstTemplate = this.templates()[0]?.id ?? null;
+      this.templateForAll.set(this.state.preferredTemplateId() ?? firstTemplate);
       this.applyParameters();
     } catch (err) {
       this.error.set(errorMessage(err));
@@ -182,49 +230,103 @@ export class LabelPrint implements OnInit {
     }
   }
 
-  /** Applies the query parameters on top of the remembered selection. */
+  /** Applies query parameters and clears them from the URL afterwards. */
   private applyParameters(): void {
-    const entryId = positiveInt(this.eintrag());
-    if (entryId !== null && this.all().has(entryId)) {
-      // Opened for one entry: older selections must not be printed by accident.
-      if (!this.state.items().some((i) => i.entryId === entryId)) {
-        this.state.items.set([{ entryId, count: 1 }]);
-        this.state.templateId.set(null);
-      }
-      const count = positiveInt(this.anzahl());
-      if (count !== null && count <= MAX_COUNT) this.setCount(entryId, count);
+    const hasAnyParam = Boolean(this.eintrag() || this.vorlage() || this.anzahl() || this.start());
+    const entryIds = parseIdList(this.eintrag()).filter((id) => this.all().has(id));
+    const countParam = positiveInt(this.anzahl());
+    const count = countParam !== null && countParam <= MAX_COUNT ? countParam : 1;
+    const templateParam = positiveInt(this.vorlage());
+    const validTemplateId =
+      templateParam !== null && this.templates().some((t) => t.id === templateParam)
+        ? templateParam
+        : null;
+
+    if (entryIds.length > 0) {
+      // Always starts a fresh selection for the requested entries.
+      this.state.start.set(1);
+      this.state.preferredTemplateId.set(validTemplateId);
+      const uniqueIds = [...new Set(entryIds)];
+      const next: PrintItem[] = uniqueIds.map((entryId) => ({
+        key: this.state.createKey(),
+        entryId,
+        count,
+        templateId: this.fittingTemplateId(entryId, validTemplateId),
+      }));
+      this.state.items.set(next);
+    } else if (validTemplateId !== null) {
+      // Without ?eintrag=, ?vorlage= acts like "Vorlage für alle setzen".
+      this.templateForAll.set(validTemplateId);
+      this.setTemplateForAll(validTemplateId);
     }
 
-    const templateId = positiveInt(this.vorlage());
-    if (templateId !== null && this.templates().some((t) => t.id === templateId)) {
-      this.state.templateId.set(templateId);
+    const startParam = positiveInt(this.start());
+    if (startParam !== null && startParam <= this.firstPerPage()) {
+      this.state.start.set(startParam);
     }
 
-    const start = positiveInt(this.start());
-    if (start !== null && start <= this.perPage()) this.state.start.set(start);
+    if (hasAnyParam) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: {},
+        replaceUrl: true,
+      });
+    }
+  }
+
+  private fittingTemplateId(entryId: number, templateId: number | null): number | null {
+    if (templateId === null) return null;
+    const entry = this.all().get(entryId);
+    const tpl = this.templates().find((t) => t.id === templateId);
+    return entry && tpl && appliesTo(tpl, entry.plantType.id) ? templateId : null;
   }
 
   protected add(e: Summary): void {
-    this.state.items.update((items) => [...items, { entryId: e.id, count: 1 }]);
+    const matching = this.templates().filter((t) => appliesTo(t, e.plantType.id));
+    const resolved = resolveTemplate(
+      matching,
+      null,
+      this.state.preferredTemplateId(),
+      e.plantType.id,
+    );
+    const existing = this.rows().find(
+      (r) => r.entryId === e.id && (r.template?.id ?? null) === (resolved?.id ?? null),
+    );
+    if (existing) {
+      this.setCount(existing.key, Math.min(MAX_COUNT, existing.count + 1));
+    } else {
+      this.state.items.update((items) => [
+        ...items,
+        {
+          key: this.state.createKey(),
+          entryId: e.id,
+          count: 1,
+          templateId: resolved?.id ?? null,
+        },
+      ]);
+    }
     this.query.set('');
   }
 
-  protected remove(entryId: number): void {
+  protected remove(key: number): void {
+    this.state.items.update((items) => items.filter((i) => i.key !== key));
+  }
+
+  private removeEntry(entryId: number): void {
     this.state.items.update((items) => items.filter((i) => i.entryId !== entryId));
   }
 
   protected removeAll(): void {
     this.state.items.set([]);
+    this.templateForAllHint.set('');
   }
 
-  private setCount(entryId: number, count: number): void {
-    this.state.items.update((items) =>
-      items.map((i) => (i.entryId === entryId ? { ...i, count } : i)),
-    );
+  private setCount(key: number, count: number): void {
+    this.state.items.update((items) => items.map((i) => (i.key === key ? { ...i, count } : i)));
   }
 
-  protected changeCount(entryId: number, previous: number, event: Event): void {
-    this.setCount(entryId, this.readCount(event, previous));
+  protected changeCount(key: number, previous: number, event: Event): void {
+    this.setCount(key, this.readCount(event, previous));
   }
 
   protected changeCountForAll(event: Event): void {
@@ -236,12 +338,43 @@ export class LabelPrint implements OnInit {
     this.state.items.update((items) => items.map((i) => ({ ...i, count })));
   }
 
-  private readCount(event: Event, previous: number): number {
-    return readNumber(event, { min: 1, max: MAX_COUNT, previous, integer: true });
+  protected changeRowTemplate(key: number, value: string): void {
+    const id = Number(value);
+    this.state.items.update((items) =>
+      items.map((i) => (i.key === key ? { ...i, templateId: id } : i)),
+    );
   }
 
-  protected chooseTemplate(id: string): void {
-    this.state.templateId.set(Number(id));
+  protected applyTemplateForAll(): void {
+    const id = this.templateForAll();
+    if (id === null) return;
+    this.setTemplateForAll(id);
+  }
+
+  private setTemplateForAll(templateId: number): void {
+    const tpl = this.templates().find((t) => t.id === templateId);
+    if (!tpl) return;
+    this.state.preferredTemplateId.set(templateId);
+    let skipped = 0;
+    this.state.items.update((items) =>
+      items.map((i) => {
+        const entry = this.all().get(i.entryId);
+        if (entry && appliesTo(tpl, entry.plantType.id)) {
+          return { ...i, templateId };
+        }
+        skipped++;
+        return i;
+      }),
+    );
+    this.templateForAllHint.set(
+      skipped === 0
+        ? ''
+        : `Bei ${formatNumber(skipped)} ${skipped === 1 ? 'Eintrag' : 'Einträgen'} gilt diese Vorlage nicht; die bisherige bleibt erhalten.`,
+    );
+  }
+
+  private readCount(event: Event, previous: number): number {
+    return readNumber(event, { min: 1, max: MAX_COUNT, previous, integer: true });
   }
 
   protected setStart(position: number): void {
@@ -249,16 +382,27 @@ export class LabelPrint implements OnInit {
   }
 
   protected changeStart(event: Event): void {
-    const limits = { min: 1, max: this.perPage(), previous: this.startPosition(), integer: true };
+    const limits = {
+      min: 1,
+      max: this.firstPerPage(),
+      previous: this.startPosition(),
+      integer: true,
+    };
     this.setStart(readNumber(event, limits));
+  }
+
+  protected groupSummary(g: PrintGroup): string {
+    const labels = `${formatNumber(g.labelCount)} ${g.labelCount === 1 ? 'Etikett' : 'Etiketten'}`;
+    const pages = `${formatNumber(g.pages.length)} ${g.pages.length === 1 ? 'Seite' : 'Seiten'}`;
+    return `${g.template.name}: ${labels}, ${pages}`;
   }
 
   /** True while waiting for images before printing. */
   protected readonly preparing = signal(false);
 
-  /** Opens the print dialog of the system once all images are loaded. */
+  /** Opens the print dialog of the system once all images of all groups are loaded. */
   protected async print(): Promise<void> {
-    if (!this.pages().length || this.preparing()) return;
+    if (!this.groups().length || this.preparing()) return;
     const page = this.host.nativeElement;
     // Images that are still loading would be missing on paper. Checked again after
     // waiting, because the selection may have changed. Broken images count as complete.
@@ -269,28 +413,30 @@ export class LabelPrint implements OnInit {
     }
     this.preparing.set(false);
     // The user may have left the page or removed everything meanwhile.
-    if (page.isConnected && this.pages().length) window.print();
+    if (page.isConnected && this.groups().length) window.print();
   }
 }
 
 /**
- * The template to start with: the default if all entries have the same type,
- * otherwise the first one that fits all entries, then one that fits any.
+ * Picks the template for one entry: explicit choice if valid, then preferred
+ * template, then default of the entry's type, then the first fitting template.
  */
-function automaticTemplate(
-  templates: readonly Template[],
-  typeIds: readonly number[],
+function resolveTemplate(
+  matching: readonly Template[],
+  explicitId: number | null,
+  preferredId: number | null,
+  typeId: number,
 ): Template | null {
-  const unique = [...new Set(typeIds)];
-  const byDefault =
-    unique.length === 1 && templates.find((t) => t.defaultForTypeIds.includes(unique[0]));
-  return (
-    byDefault ||
-    (templates.find((t) => unique.every((id) => appliesTo(t, id))) ??
-      templates.find((t) => unique.some((id) => appliesTo(t, id))) ??
-      templates[0] ??
-      null)
-  );
+  if (!matching.length) return null;
+  if (explicitId !== null) {
+    const explicit = matching.find((t) => t.id === explicitId);
+    if (explicit) return explicit;
+  }
+  if (preferredId !== null) {
+    const preferred = matching.find((t) => t.id === preferredId);
+    if (preferred) return preferred;
+  }
+  return matching.find((t) => t.defaultForTypeIds.includes(typeId)) ?? matching[0];
 }
 
 /** Resolves when an image is loaded or has failed. */
@@ -304,4 +450,13 @@ function settled(img: HTMLImageElement): Promise<void> {
 /** Parses a query parameter; null if it is missing or not a positive integer. */
 function positiveInt(text: string | undefined): number | null {
   return text && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null;
+}
+
+/** Parses a comma-separated list of positive integers (e.g. "1,3"). */
+function parseIdList(text: string | undefined): number[] {
+  if (!text) return [];
+  return text
+    .split(',')
+    .map((part) => positiveInt(part.trim()))
+    .filter((n): n is number => n !== null);
 }

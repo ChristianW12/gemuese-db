@@ -30,7 +30,7 @@
     </div>
   } @else {
     <div
-      class="mt-6 gap-8 lg:not-print:grid lg:not-print:grid-cols-[26rem_minmax(0,1fr)] lg:not-print:items-start print:mt-0"
+      class="mt-6 gap-8 lg:not-print:grid lg:not-print:grid-cols-[28rem_minmax(0,1fr)] lg:not-print:items-start print:mt-0"
     >
       <!-- Left: what to print -->
       <div class="mb-6 space-y-6 lg:mb-0 print:hidden">
@@ -76,37 +76,51 @@
               aria-label="Ausgewählte Einträge"
               class="max-h-96 divide-y divide-stone-100 overflow-y-auto"
             >
-              @for (r of rows(); track r.entryId) {
-                <li class="flex items-center gap-3 py-2 text-sm">
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate" [class]="r.fits ? 'text-stone-900' : 'text-stone-400'">
-                      {{ r.entry.name }}
-                    </p>
-                    @if (r.fits) {
-                      <p class="truncate text-xs text-stone-500">{{ r.entry.plantType.name }}</p>
-                    } @else {
-                      <p class="text-xs text-red-700">
-                        Wird nicht gedruckt: Vorlage gilt nicht für {{ r.entry.plantType.name }}
+              @for (r of rows(); track r.key) {
+                <li class="space-y-2 py-2.5 text-sm">
+                  <div class="flex items-center gap-3">
+                    <div class="min-w-0 flex-1">
+                      <p
+                        class="truncate"
+                        [class]="r.template ? 'text-stone-900' : 'text-stone-400'"
+                      >
+                        {{ r.entry.name }}
                       </p>
-                    }
+                      <p class="truncate text-xs text-stone-500">{{ r.entry.plantType.name }}</p>
+                    </div>
+                    <input
+                      type="number"
+                      min="1"
+                      [max]="maxCount"
+                      [attr.aria-label]="'Anzahl für „' + r.entry.name + '“'"
+                      [value]="r.count"
+                      (change)="changeCount(r.key, r.count, $event)"
+                      class="w-20 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                    />
+                    <button
+                      type="button"
+                      (click)="remove(r.key)"
+                      [attr.aria-label]="'„' + r.entry.name + '“ entfernen'"
+                      class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                      Entfernen
+                    </button>
                   </div>
-                  <input
-                    type="number"
-                    min="1"
-                    [max]="maxCount"
-                    [attr.aria-label]="'Anzahl für „' + r.entry.name + '“'"
-                    [value]="r.count"
-                    (change)="changeCount(r.entryId, r.count, $event)"
-                    class="w-20 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-                  />
-                  <button
-                    type="button"
-                    (click)="remove(r.entryId)"
-                    [attr.aria-label]="'„' + r.entry.name + '“ entfernen'"
-                    class="rounded px-2 py-1 text-xs text-stone-600 hover:bg-red-50 hover:text-red-700"
-                  >
-                    Entfernen
-                  </button>
+                  @if (r.matching.length) {
+                    <select
+                      [attr.aria-label]="'Vorlage für „' + r.entry.name + '“'"
+                      (change)="changeRowTemplate(r.key, $any($event.target).value)"
+                      class="w-full rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-800 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                    >
+                      @for (t of r.matching; track t.id) {
+                        <option [value]="t.id" [selected]="t.id === r.template?.id">
+                          {{ t.name }}
+                        </option>
+                      }
+                    </select>
+                  } @else {
+                    <p class="text-xs text-red-700">Keine passende Vorlage</p>
+                  }
                 </li>
               }
             </ul>
@@ -144,27 +158,38 @@
 
         <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
           <div>
-            <label for="print-template" class="mb-1 block text-sm font-medium text-stone-700"
-              >Vorlage</label
+            <label for="print-template-all" class="mb-1 block text-sm font-medium text-stone-700"
+              >Vorlage für alle setzen</label
             >
-            <select
-              id="print-template"
-              (change)="chooseTemplate($any($event.target).value)"
-              class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-            >
-              @for (t of templates(); track t.id) {
-                <option [value]="t.id" [selected]="t.id === template()?.id">{{ t.name }}</option>
-              }
-            </select>
-            @if (format(); as f) {
-              <p class="mt-1 text-xs text-stone-500">Bogenformat: {{ f.name }}</p>
+            <div class="flex gap-2">
+              <select
+                id="print-template-all"
+                (change)="templateForAll.set(+$any($event.target).value)"
+                class="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+              >
+                @for (t of templates(); track t.id) {
+                  <option [value]="t.id" [selected]="t.id === templateForAll()">
+                    {{ t.name }}
+                  </option>
+                }
+              </select>
+              <button
+                type="button"
+                (click)="applyTemplateForAll()"
+                class="shrink-0 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+              >
+                Setzen
+              </button>
+            </div>
+            @if (templateForAllHint()) {
+              <p class="mt-1.5 text-xs text-stone-600">{{ templateForAllHint() }}</p>
             }
           </div>
 
-          @if (format(); as f) {
+          @if (firstGroup(); as g) {
             <div>
               <label for="print-start" class="mb-1 block text-sm font-medium text-stone-700"
-                >Startposition auf dem ersten Bogen</label
+                >Startposition für „{{ g.template.name }}“</label
               >
               <div class="flex items-start gap-4">
                 <!-- Small picture of the sheet; a click chooses the first label -->
@@ -172,7 +197,7 @@
                   role="group"
                   aria-label="Startposition wählen"
                   class="grid aspect-[210/297] w-32 shrink-0 gap-px border border-stone-300 bg-white p-1"
-                  [style.grid-template-columns]="'repeat(' + f.columns + ', minmax(0, 1fr))'"
+                  [style.grid-template-columns]="'repeat(' + firstColumns() + ', minmax(0, 1fr))'"
                 >
                   @for (p of positions(); track p) {
                     <button
@@ -195,13 +220,13 @@
                     id="print-start"
                     type="number"
                     min="1"
-                    [max]="perPage()"
+                    [max]="firstPerPage()"
                     [value]="startPosition()"
                     (change)="changeStart($event)"
                     class="w-20 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
                   />
                   <p class="text-xs text-stone-500">
-                    Für angebrochene Bögen: Etiketten vor dieser Position bleiben leer.
+                    Gilt nur für die erste Seite. Etiketten vor dieser Position bleiben leer.
                   </p>
                 </div>
               </div>
@@ -212,13 +237,29 @@
         <section class="space-y-3 rounded-lg border border-stone-200 bg-white p-5">
           @if (tooMany()) {
             <p role="alert" class="text-sm text-red-700">{{ tooManyText }}</p>
-          } @else if (pages().length) {
-            <p class="text-sm text-stone-800" aria-live="polite">{{ summary() }}</p>
+          } @else if (groups().length) {
+            <div class="space-y-1 text-sm text-stone-800" aria-live="polite">
+              <p class="font-medium">{{ summary() }}</p>
+              @if (groups().length > 1) {
+                <ul class="space-y-0.5 text-xs text-stone-600">
+                  @for (g of groups(); track g.template.id) {
+                    <li>{{ groupSummary(g) }}</li>
+                  }
+                </ul>
+                <p class="text-xs text-stone-500">Jede Vorlage beginnt auf einer neuen Seite.</p>
+              }
+            </div>
+            @if (differentFormats()) {
+              <p class="rounded-md bg-stone-100 px-3 py-2 text-xs text-stone-700">
+                Die Vorlagen nutzen verschiedene Bogenformate. Gekaufte Etikettenbögen sollten
+                getrennt gedruckt werden.
+              </p>
+            }
           }
           <button
             type="button"
             (click)="print()"
-            [disabled]="!pages().length || preparing()"
+            [disabled]="!groups().length || preparing()"
             class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300"
           >
             {{ preparing() ? 'Bilder werden geladen ...' : 'Drucken' }}
@@ -230,21 +271,25 @@
       </div>
 
       <!-- Right: the sheets, the only part that is printed -->
-      <div>
-        @if (format(); as f) {
-          @if (pages().length) {
+      <div class="space-y-8 print:space-y-0">
+        @for (g of groups(); track g.template.id; let first = $first) {
+          <div [class.print:break-before-page]="!first">
+            <h2 class="mb-2 text-sm font-medium text-stone-700 print:hidden">
+              {{ g.template.name }}
+              <span class="font-normal text-stone-500">({{ g.format.name }})</span>
+            </h2>
             <app-label-sheets
-              [grid]="f"
-              [pages]="pages()"
-              [padding]="template()?.padding ?? 0"
-              [image]="template()?.image ?? null"
+              [grid]="g.format"
+              [pages]="g.pages"
+              [padding]="g.template.padding"
+              [image]="g.template.image"
               [scale]="0.6"
             />
-          } @else {
-            <p class="text-sm text-stone-500 print:hidden">
-              Wähle links einen Eintrag, um die Vorschau zu sehen.
-            </p>
-          }
+          </div>
+        } @empty {
+          <p class="text-sm text-stone-500 print:hidden">
+            Wähle links einen Eintrag, um die Vorschau zu sehen.
+          </p>
         }
       </div>
     </div>

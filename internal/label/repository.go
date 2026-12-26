@@ -137,7 +137,8 @@ SELECT name, padding_mm FROM label_templates WHERE sheet_format_id = ? ORDER BY 
 func (r *Repository) Templates(ctx context.Context) ([]Template, error) {
 	rows, err := r.db.QueryContext(ctx, `
 SELECT id, name, sheet_format_id, applies_to_all, padding_mm,
-       image_position, image_size_mm, image_hide_if_missing, created_at, updated_at
+       image_position, image_size_mm, image_hide_if_missing,
+       small_image_count, small_image_size_mm, created_at, updated_at
 FROM label_templates
 ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
@@ -150,7 +151,8 @@ ORDER BY name COLLATE NOCASE, id`)
 	for rows.Next() {
 		t := Template{PlantTypeIDs: []int64{}, Fields: []Field{}, DefaultForTypeIDs: []int64{}}
 		err := rows.Scan(&t.ID, &t.Name, &t.SheetFormatID, &t.AppliesToAll, &t.Padding,
-			&t.Image.Position, &t.Image.Size, &t.Image.HideIfMissing, &t.CreatedAt, &t.UpdatedAt)
+			&t.Image.Position, &t.Image.Size, &t.Image.HideIfMissing,
+			&t.Image.SmallCount, &t.Image.SmallSize, &t.CreatedAt, &t.UpdatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -264,9 +266,11 @@ func (r *Repository) TemplateNameExists(ctx context.Context, name string) (bool,
 func (r *Repository) InsertTemplate(ctx context.Context, in TemplateInput, ts string) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 INSERT INTO label_templates
-  (name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.Name, in.SheetFormatID, in.AppliesToAll, in.Padding, in.Image.Position, in.Image.Size, in.Image.HideIfMissing, ts, ts)
+  (name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing,
+   small_image_count, small_image_size_mm, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.Name, in.SheetFormatID, in.AppliesToAll, in.Padding, in.Image.Position, in.Image.Size, in.Image.HideIfMissing,
+		in.Image.SmallCount, in.Image.SmallSize, ts, ts)
 	if err != nil {
 		return 0, mapConstraintError(err)
 	}
@@ -278,9 +282,11 @@ func (r *Repository) UpdateTemplate(ctx context.Context, id int64, in TemplateIn
 	res, err := r.db.ExecContext(ctx, `
 UPDATE label_templates
 SET name = ?, sheet_format_id = ?, applies_to_all = ?, padding_mm = ?,
-    image_position = ?, image_size_mm = ?, image_hide_if_missing = ?, updated_at = ?
+    image_position = ?, image_size_mm = ?, image_hide_if_missing = ?,
+    small_image_count = ?, small_image_size_mm = ?, updated_at = ?
 WHERE id = ?`,
-		in.Name, in.SheetFormatID, in.AppliesToAll, in.Padding, in.Image.Position, in.Image.Size, in.Image.HideIfMissing, ts, id)
+		in.Name, in.SheetFormatID, in.AppliesToAll, in.Padding, in.Image.Position, in.Image.Size, in.Image.HideIfMissing,
+		in.Image.SmallCount, in.Image.SmallSize, ts, id)
 	if err != nil {
 		return mapConstraintError(err)
 	}

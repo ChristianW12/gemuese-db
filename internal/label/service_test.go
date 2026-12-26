@@ -94,7 +94,7 @@ func (f fixture) input() TemplateInput {
 		SheetFormatID: f.format,
 		PlantTypeIDs:  []int64{f.kartoffel, f.tomate},
 		Padding:       2,
-		Image:         ImageSettings{Position: ImageLeft, Size: 25.5, HideIfMissing: false},
+		Image:         ImageSettings{Position: ImageLeft, Size: 25.5, HideIfMissing: false, SmallCount: 3, SmallSize: 8.5},
 		Fields:        []FieldInput{field(KindName), farbe, textField("Ernte 2026")},
 	}
 }
@@ -260,7 +260,7 @@ func TestCreateAndUpdateTemplate(t *testing.T) {
 	// Reorder, drop a field and change the scope to all types.
 	in.Name = "Groß"
 	in.AppliesToAll = true
-	in.Image = ImageSettings{Position: ImageRight, Size: 30, HideIfMissing: true}
+	in.Image = ImageSettings{Position: ImageRight, Size: 30, HideIfMissing: true, SmallCount: 5, SmallSize: 30}
 	in.Fields = []FieldInput{in.Fields[1], in.Fields[0]}
 	updated, err := f.svc.UpdateTemplate(ctx, created.ID, in)
 	if err != nil {
@@ -405,6 +405,11 @@ func TestTemplateValidation(t *testing.T) {
 		{"unknown image position", func(in *TemplateInput) { in.Image.Position = "bottom" }, "Position für das Bild"},
 		{"image too small", func(in *TemplateInput) { in.Image.Size = 4 }, "zwischen 5 und 200 mm"},
 		{"image size not a number", func(in *TemplateInput) { in.Image.Size = math.NaN() }, "zwischen 5 und 200 mm"},
+		{"negative small count", func(in *TemplateInput) { in.Image.SmallCount = -1 }, "höchstens 5 kleine Bilder"},
+		{"too many small images", func(in *TemplateInput) { in.Image.SmallCount = 6 }, "höchstens 5 kleine Bilder"},
+		{"small image too small", func(in *TemplateInput) { in.Image.SmallCount = 1; in.Image.SmallSize = 3.9 }, "zwischen 4 und 30 mm"},
+		{"small image too large", func(in *TemplateInput) { in.Image.SmallCount = 1; in.Image.SmallSize = 30.1 }, "zwischen 4 und 30 mm"},
+		{"small image size not a number", func(in *TemplateInput) { in.Image.SmallCount = 1; in.Image.SmallSize = math.NaN() }, "zwischen 4 und 30 mm"},
 		{"no type", func(in *TemplateInput) { in.PlantTypeIDs = nil }, "mindestens eine Art"},
 		{"unknown type", func(in *TemplateInput) { in.PlantTypeIDs = []int64{999} }, "existiert nicht mehr"},
 		{"no fields", func(in *TemplateInput) { in.Fields = nil }, "mindestens ein Feld"},
@@ -449,11 +454,19 @@ func TestTemplateNormalization(t *testing.T) {
 	in.Fields[0].Text = "leftover"
 	in.Fields[0].AttributeIDs = []int64{f.farbeTomate}
 	in.Fields[2].ShowLabel = true
-	in.Image = ImageSettings{Position: ImageNone, Size: -1}
+	in.Image = ImageSettings{Position: ImageNone, Size: -1, SmallCount: 4, SmallSize: 99}
 	got := f.create(t, in)
 
-	if want := (ImageSettings{Position: ImageNone, Size: 20, HideIfMissing: true}); got.Image != want {
+	if want := (ImageSettings{Position: ImageNone, Size: 20, HideIfMissing: true, SmallCount: 0, SmallSize: 8}); got.Image != want {
 		t.Errorf("image without a position: got %+v, want %+v", got.Image, want)
+	}
+
+	// SmallCount 0 resets SmallSize to the default even with a cover position.
+	in.Name = "Ohne kleine Bilder"
+	in.Image = ImageSettings{Position: ImageLeft, Size: 20, HideIfMissing: true, SmallCount: 0, SmallSize: 99}
+	gotNoSmall := f.create(t, in)
+	if want := (ImageSettings{Position: ImageLeft, Size: 20, HideIfMissing: true, SmallCount: 0, SmallSize: 8}); gotNoSmall.Image != want {
+		t.Errorf("image with smallCount 0: got %+v, want %+v", gotNoSmall.Image, want)
 	}
 
 	if len(got.PlantTypeIDs) != 0 {

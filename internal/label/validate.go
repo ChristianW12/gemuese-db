@@ -30,6 +30,12 @@ const (
 	minImageSize     = 5
 	maxImageSize     = 200
 	defaultImageSize = 20
+
+	// Small additional images below the cover image.
+	maxSmallImages   = 5
+	minSmallSize     = 4
+	maxSmallSize     = 30
+	defaultSmallSize = 8
 )
 
 // cleanFormat trims the name and checks that at least one label fits on an A4 sheet.
@@ -108,18 +114,34 @@ func cleanTemplate(in TemplateInput, format SheetFormatInput, types []schema.Pla
 	return in, err
 }
 
-// cleanImage checks the cover image settings. Without an image the other
-// settings do not matter and get their default values.
+// cleanImage checks the cover image and small image settings. Without a cover
+// image the other settings do not matter and get their default values.
 func cleanImage(in ImageSettings) (ImageSettings, error) {
 	switch in.Position {
 	case ImageNone:
-		return ImageSettings{Position: ImageNone, Size: defaultImageSize, HideIfMissing: true}, nil
+		return ImageSettings{
+			Position:      ImageNone,
+			Size:          defaultImageSize,
+			HideIfMissing: true,
+			SmallCount:    0,
+			SmallSize:     defaultSmallSize,
+		}, nil
 	case ImageLeft, ImageRight, ImageTop:
 	default:
 		return in, errors.New("Bitte eine gültige Position für das Bild wählen")
 	}
 	if !finite(in.Size) || in.Size < minImageSize || in.Size > maxImageSize {
 		return in, fmt.Errorf("Das Bild muss zwischen %d und %d mm groß sein", minImageSize, maxImageSize)
+	}
+	if in.SmallCount < 0 || in.SmallCount > maxSmallImages {
+		return in, fmt.Errorf("Es sind höchstens %d kleine Bilder möglich", maxSmallImages)
+	}
+	if in.SmallCount == 0 {
+		in.SmallSize = defaultSmallSize
+		return in, nil
+	}
+	if !finite(in.SmallSize) || in.SmallSize < minSmallSize || in.SmallSize > maxSmallSize {
+		return in, fmt.Errorf("Die kleinen Bilder müssen zwischen %d und %d mm groß sein", minSmallSize, maxSmallSize)
 	}
 	return in, nil
 }

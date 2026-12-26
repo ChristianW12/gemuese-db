@@ -678,3 +678,64 @@ FROM label_templates`)
 		t.Errorf("foreign key violations in %v", fk)
 	}
 }
+
+// Migration 010 adds small additional images below the cover; existing templates keep them off.
+func TestMigrate010LabelSmallImages(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 9); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing, created_at, updated_at)
+VALUES (1, 'Klein', 1, 0, 3, 'left', 25, 0, 't1', 't2');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10);
+UPDATE plant_types SET default_label_template_id = 1 WHERE id = 1;`)
+
+	if err := migrateTo(ctx, db, "", 10); err != nil {
+		t.Fatalf("migrate to 010: %v", err)
+	}
+
+	got := queryStrings(t, db, `
+SELECT name || '|' || sheet_format_id || '|' || applies_to_all || '|' || padding_mm || '|' || created_at || '|' || updated_at
+       || '|' || image_position || '|' || image_size_mm || '|' || image_hide_if_missing
+       || '|' || small_image_count || '|' || small_image_size_mm
+FROM label_templates`)
+	if want := []string{"Klein|1|0|3.0|t1|t2|left|25.0|0|0|8.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("template:\n got %v\nwant %v", got, want)
+	}
+	for _, q := range []string{
+		"SELECT rowid FROM label_template_types",
+		"SELECT rowid FROM label_field_attributes",
+		"SELECT id FROM plant_types WHERE default_label_template_id = 1",
+	} {
+		if r := queryStrings(t, db, q); len(r) != 1 {
+			t.Errorf("%s: got %d rows, want 1", q, len(r))
+		}
+	}
+
+	// Boundary values are allowed.
+	mustExec(t, db, `UPDATE label_templates SET small_image_count = 5, small_image_size_mm = 30`)
+	mustExec(t, db, `UPDATE label_templates SET small_image_count = 0, small_image_size_mm = 4`)
+
+	// Out-of-range values are rejected.
+	for _, q := range []string{
+		`UPDATE label_templates SET small_image_count = -1`,
+		`UPDATE label_templates SET small_image_count = 6`,
+		`UPDATE label_templates SET small_image_size_mm = 3.9`,
+		`UPDATE label_templates SET small_image_size_mm = 30.1`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+}

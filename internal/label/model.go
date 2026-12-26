@@ -55,7 +55,7 @@ const (
 	ImageTop   ImagePosition = "top"   // above the text
 )
 
-// ImageSettings describes the cover image of a label.
+// ImageSettings describes the cover image and optional small additional images of a label.
 type ImageSettings struct {
 	Position ImagePosition `json:"position"`
 	// Size is the edge length of the square image in mm. On small labels the
@@ -64,6 +64,10 @@ type ImageSettings struct {
 	// HideIfMissing gives the text the full width when the entry has no image;
 	// otherwise the space stays free.
 	HideIfMissing bool `json:"hideIfMissing"`
+	// SmallCount is the maximum number of small images shown below the cover (0 = off).
+	SmallCount int `json:"smallCount"`
+	// SmallSize is the edge length of each square small image in mm.
+	SmallSize float64 `json:"smallSize"`
 }
 
 // SheetFormatInput is the label size, margins and gaps on an A4 sheet (portrait).

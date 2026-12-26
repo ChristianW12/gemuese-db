@@ -10,7 +10,7 @@ import { ImagePosition, ImageSettings } from '../label.service';
 @Component({
   selector: 'app-label-view',
   template: `
-    <div class="content" [class.image-right]="imageRight()">
+    <div class="content" [class.image-right]="imageRight()" [class.image-top]="imageTop()">
       @if (content().image !== null) {
         <div
           class="image"
@@ -55,6 +55,13 @@ import { ImagePosition, ImageSettings } from '../label.service';
     }
     .image-right {
       flex-direction: row-reverse;
+    }
+    .image-top {
+      flex-direction: column;
+      align-items: center;
+    }
+    .image-top .text {
+      width: 100%;
     }
     .image {
       flex: none;
@@ -107,11 +114,13 @@ export class LabelView {
   protected readonly imageRight = computed(
     () => this.image()?.position === ImagePosition.ImageRight,
   );
+  protected readonly imageTop = computed(() => this.image()?.position === ImagePosition.ImageTop);
   protected readonly size = computed(() =>
     imageSize(
       this.image()?.size ?? 0,
       { labelWidth: this.width(), labelHeight: this.height() },
       this.padding(),
+      this.image()?.position,
     ),
   );
 

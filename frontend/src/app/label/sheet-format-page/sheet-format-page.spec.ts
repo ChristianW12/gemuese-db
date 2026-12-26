@@ -52,21 +52,42 @@ describe('SheetFormatPage', () => {
 
   it('explains a grid that does not fit and does not save it', async () => {
     const { el, labels, button, type, submit } = await render();
-    await type('labelWidth', '80');
-    expect(el.querySelector('form [role="alert"]')?.textContent).toContain('240 mm breit');
+    await type('marginLeft', '100');
+    await type('marginRight', '50');
+    expect(el.querySelector('form [role="alert"]')?.textContent).toContain(
+      '220 mm von 210 mm Breite',
+    );
     expect(button('Speichern').disabled).toBe(true);
     await submit();
     expect(labels.updateFormat).not.toHaveBeenCalled();
   });
 
-  it('creates a new format', async () => {
-    const { labels, update, button, type, submit } = await render();
+  it('creates a new format with 60 x 40 mm and 10 mm margins', async () => {
+    const { el, labels, update, button, type, submit } = await render();
     button('Neues Format').click();
     await update();
+    expect(el.textContent).toContain('3 x 6 = 18 Etiketten pro Seite');
     await type('name', 'Eigenes');
     await submit();
     expect(labels.createFormat).toHaveBeenCalledTimes(1);
-    expect(labels.createFormat.mock.calls[0][0].name).toBe('Eigenes');
+    expect(labels.createFormat.mock.calls[0][0]).toMatchObject({
+      name: 'Eigenes',
+      labelWidth: 60,
+      labelHeight: 40,
+      marginTop: 10,
+      marginLeft: 10,
+      marginRight: 10,
+      marginBottom: 10,
+      cutMarks: true,
+    });
+  });
+
+  it('swaps width and height when toggling orientation', async () => {
+    const { el, update, button } = await render();
+    button('Hoch-/Querformat tauschen').click();
+    await update();
+    expect(el.querySelector<HTMLInputElement>('#format-labelWidth')!.value).toBe('37');
+    expect(el.querySelector<HTMLInputElement>('#format-labelHeight')!.value).toBe('70');
   });
 
   it('only allows deleting unused formats', async () => {

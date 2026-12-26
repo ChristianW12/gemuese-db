@@ -35,7 +35,13 @@ import {
   syncFieldLinks,
   typesInScope,
 } from '../label-fields';
-import { estimatedHeight, formatDecimal, imageSize, labelsPerPage } from '../label-layout';
+import {
+  IMAGE_GAP_MM,
+  estimatedHeight,
+  formatDecimal,
+  imageSize,
+  labelsPerPage,
+} from '../label-layout';
 import { LabelSheets } from '../label-sheets/label-sheets';
 import { LabelView } from '../label-view/label-view';
 import {
@@ -54,7 +60,7 @@ type BuilderField = NamedField & { key: number };
 
 /** Size of the enlarged label on screen. */
 const PREVIEW_WIDTH_PX = 400;
-const PREVIEW_HEIGHT_PX = 260;
+const PREVIEW_HEIGHT_PX = 400;
 const PX_PER_MM = 96 / 25.4;
 
 /**
@@ -86,6 +92,7 @@ export class TemplateBuilder implements OnInit {
     { value: ImagePosition.ImageNone, label: 'Kein Bild' },
     { value: ImagePosition.ImageLeft, label: 'Links neben dem Text' },
     { value: ImagePosition.ImageRight, label: 'Rechts neben dem Text' },
+    { value: ImagePosition.ImageTop, label: 'Über dem Text' },
   ];
   protected readonly canBeMissing = canBeMissing;
   protected readonly formatDecimal = formatDecimal;
@@ -249,7 +256,7 @@ export class TemplateBuilder implements OnInit {
     const f = this.format();
     const { position, size } = this.image();
     if (!f || position === ImagePosition.ImageNone) return '';
-    const real = imageSize(size, f, this.padding());
+    const real = imageSize(size, f, this.padding(), position);
     if (real >= size) return '';
     return `Auf diesem Etikett wird das Bild auf ${formatDecimal(real)} mm verkleinert, damit Platz für den Text bleibt.`;
   });
@@ -274,7 +281,16 @@ export class TemplateBuilder implements OnInit {
   protected readonly spaceWarning = computed(() => {
     const f = this.format();
     if (!f) return '';
-    const available = f.labelHeight - 2 * this.padding();
+    const inner = f.labelHeight - 2 * this.padding();
+    if (inner <= 0) {
+      return 'Der Innenabstand lässt auf dem Etikett keinen Platz für Inhalt.';
+    }
+    const { position, size } = this.image();
+    const usedByImage =
+      position === ImagePosition.ImageTop
+        ? imageSize(size, f, this.padding(), position) + IMAGE_GAP_MM
+        : 0;
+    const available = Math.max(0, inner - usedByImage);
     const needed = estimatedHeight(this.fields());
     if (needed <= available) return '';
     const mm = (n: number) => formatDecimal(Math.round(n * 10) / 10);

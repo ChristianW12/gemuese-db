@@ -7,22 +7,39 @@ export const PAGE_HEIGHT = 297;
 /** Line height of the label text, relative to the font size. */
 export const LINE_HEIGHT = 1.2;
 
-/** Absorbs rounding errors when adding decimal measures; same value as in the backend. */
-const TOLERANCE = 0.01;
-const MAX_GRID = 50;
+/** Absorbs rounding errors (margins from migration 009 are rounded to 0.01 mm); same value as in the backend. */
+const TOLERANCE = 0.02;
+const MIN_LABEL_SIZE = 10;
 const MM_PER_PT = 25.4 / 72;
 
 /** The measures of a sheet format, without its name. */
 export type SheetGrid = Omit<SheetFormatInput, 'name'>;
 
+/** Calculates how many labels fit on an A4 sheet horizontally and vertically. */
+export function gridSize(grid: SheetGrid): { columns: number; rows: number } {
+  const fit = (page: number, start: number, end: number, size: number, gap: number) => {
+    const step = size + gap;
+    if (![start, end, size, gap].every(Number.isFinite) || size <= 0 || gap < 0 || step <= 0) {
+      return 0;
+    }
+    return Math.max(0, Math.floor((page - start - end + gap + TOLERANCE) / step));
+  };
+  return {
+    columns: fit(PAGE_WIDTH, grid.marginLeft, grid.marginRight, grid.labelWidth, grid.gapX),
+    rows: fit(PAGE_HEIGHT, grid.marginTop, grid.marginBottom, grid.labelHeight, grid.gapY),
+  };
+}
+
 export function labelsPerPage(grid: SheetGrid): number {
-  return grid.columns * grid.rows;
+  const { columns, rows } = gridSize(grid);
+  return columns * rows;
 }
 
 /** Position of a label on the sheet in mm. index counts row by row from 0. */
 export function labelPosition(grid: SheetGrid, index: number): { left: number; top: number } {
-  const column = index % grid.columns;
-  const row = Math.floor(index / grid.columns);
+  const { columns } = gridSize(grid);
+  const column = index % columns;
+  const row = Math.floor(index / columns);
   return {
     left: grid.marginLeft + column * (grid.labelWidth + grid.gapX),
     top: grid.marginTop + row * (grid.labelHeight + grid.gapY),
@@ -44,6 +61,7 @@ export function paginate<T>(labels: readonly T[], perPage: number, start = 1): (
 
 /** Edges of all labels in mm, without duplicates: where to cut plain paper. */
 export function cutLines(grid: SheetGrid): { x: number[]; y: number[] } {
+  const { columns, rows } = gridSize(grid);
   const edges = (count: number, margin: number, size: number, gap: number) => {
     const values = Array.from({ length: count }, (_, i) => margin + i * (size + gap));
     // Neighbouring labels without a gap share an edge; rounding makes them equal.
@@ -51,8 +69,8 @@ export function cutLines(grid: SheetGrid): { x: number[]; y: number[] } {
     return [...new Set(all)];
   };
   return {
-    x: edges(grid.columns, grid.marginLeft, grid.labelWidth, grid.gapX),
-    y: edges(grid.rows, grid.marginTop, grid.labelHeight, grid.gapY),
+    x: edges(columns, grid.marginLeft, grid.labelWidth, grid.gapX),
+    y: edges(rows, grid.marginTop, grid.labelHeight, grid.gapY),
   };
 }
 
@@ -61,26 +79,32 @@ export function cutLines(grid: SheetGrid): { x: number[]; y: number[] } {
  * typing. Returns a German message or an empty string if the grid is valid.
  */
 export function gridError(grid: SheetGrid): string {
-  const { labelWidth, labelHeight, columns, rows, marginTop, marginLeft, gapX, gapY } = grid;
-  const all = [labelWidth, labelHeight, columns, rows, marginTop, marginLeft, gapX, gapY];
+  const { labelWidth, labelHeight, marginTop, marginLeft, marginRight, marginBottom, gapX, gapY } =
+    grid;
+  const all = [
+    labelWidth,
+    labelHeight,
+    marginTop,
+    marginLeft,
+    marginRight,
+    marginBottom,
+    gapX,
+    gapY,
+  ];
   if (!all.every(Number.isFinite)) return 'Bitte alle Maße als Zahl eingeben.';
-  if (labelWidth <= 0 || labelHeight <= 0) {
-    return 'Breite und Höhe des Etiketts müssen größer als 0 sein.';
+  if (labelWidth < MIN_LABEL_SIZE || labelHeight < MIN_LABEL_SIZE) {
+    return `Das Etikett muss mindestens ${MIN_LABEL_SIZE} x ${MIN_LABEL_SIZE} mm groß sein.`;
   }
-  const validCount = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_GRID;
-  if (!validCount(columns) || !validCount(rows)) {
-    return `Spalten und Zeilen müssen ganze Zahlen zwischen 1 und ${MAX_GRID} sein.`;
-  }
-  if (Math.min(marginTop, marginLeft, gapX, gapY) < 0) {
+  if (Math.min(marginTop, marginLeft, marginRight, marginBottom, gapX, gapY) < 0) {
     return 'Ränder und Abstände dürfen nicht negativ sein.';
   }
-  const width = marginLeft + columns * labelWidth + (columns - 1) * gapX;
+  const width = marginLeft + labelWidth + marginRight;
   if (width > PAGE_WIDTH + TOLERANCE) {
-    return `Die Etiketten sind zusammen ${formatDecimal(width)} mm breit, ein A4-Blatt hat nur ${PAGE_WIDTH} mm.`;
+    return `Das Etikett passt mit den Rändern nicht auf ein A4-Blatt (${formatDecimal(width)} mm von ${PAGE_WIDTH} mm Breite).`;
   }
-  const height = marginTop + rows * labelHeight + (rows - 1) * gapY;
+  const height = marginTop + labelHeight + marginBottom;
   if (height > PAGE_HEIGHT + TOLERANCE) {
-    return `Die Etiketten sind zusammen ${formatDecimal(height)} mm hoch, ein A4-Blatt hat nur ${PAGE_HEIGHT} mm.`;
+    return `Das Etikett passt mit den Rändern nicht auf ein A4-Blatt (${formatDecimal(height)} mm von ${PAGE_HEIGHT} mm Höhe).`;
   }
   return '';
 }
@@ -90,18 +114,24 @@ export function estimatedHeight(fields: readonly Pick<LabelField, 'fontSize' | '
   return fields.reduce((sum, f) => sum + f.fontSize * MM_PER_PT * LINE_HEIGHT * f.maxLines, 0);
 }
 
+/** Gap between the cover image and the text in mm. */
+export const IMAGE_GAP_MM = 2;
+
 /**
- * Edge length in mm the image really gets. It never exceeds the height inside
- * the margins or half of the width, so there is always room for the text.
+ * Edge length in mm the image really gets. Next to the text it never exceeds
+ * the inner height or half the inner width; above the text it never exceeds
+ * the inner width or half the inner height, so there is always room for text.
  */
 export function imageSize(
   size: number,
   label: Pick<SheetGrid, 'labelWidth' | 'labelHeight'>,
   padding: number,
+  position: string = 'left',
 ): number {
   const width = label.labelWidth - 2 * padding;
   const height = label.labelHeight - 2 * padding;
-  return Math.max(0, Math.min(size, height, width / 2));
+  const limit = position === 'top' ? Math.min(width, height / 2) : Math.min(height, width / 2);
+  return Math.max(0, Math.min(size, limit));
 }
 
 /** Reads a number typed with a decimal comma or point; NaN if it is not a number. */

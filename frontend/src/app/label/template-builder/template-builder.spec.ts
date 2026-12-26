@@ -285,6 +285,24 @@ describe('TemplateBuilder', () => {
     expect(el.textContent).toContain('bis zu 61 mm Höhe, auf dem Etikett sind 33 mm frei');
   });
 
+  it('subtracts a top image from the available height in the space warning', async () => {
+    const top = {
+      ...testTemplates[0],
+      image: { position: 'top' as const, size: 15, hideIfMissing: false },
+      fields: [{ ...newField(Kind.KindName), fontSize: 36, maxLines: 2, id: 1 }],
+    };
+    const { el } = await render('1', [top as Template]);
+    expect(el.querySelector('.label-preview .image-top')).not.toBeNull();
+    // Inner height 33 mm minus 15 mm image minus 2 mm gap = 16 mm.
+    expect(el.textContent).toContain('auf dem Etikett sind 16 mm frei');
+  });
+
+  it('explains when padding leaves no room instead of showing a negative height', async () => {
+    const padded = { ...testTemplates[0], padding: 20 };
+    const { el } = await render('1', [padded]);
+    expect(el.textContent).toContain('Der Innenabstand lässt auf dem Etikett keinen Platz');
+  });
+
   it('shows an error of the backend and stays on the page', async () => {
     const { fixture, el, labels, navigate } = await render();
     labels.createTemplate.mockRejectedValueOnce(new Error('Der Name darf nicht leer sein'));

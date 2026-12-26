@@ -2,7 +2,14 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { errorMessage } from '../../shared/errors';
-import { SheetGrid, formatDecimal, gridError, labelsPerPage, parseDecimal } from '../label-layout';
+import {
+  SheetGrid,
+  formatDecimal,
+  gridError,
+  gridSize,
+  labelsPerPage,
+  parseDecimal,
+} from '../label-layout';
 import { LabelSheets } from '../label-sheets/label-sheets';
 import { LabelService, SheetFormat } from '../label.service';
 
@@ -12,25 +19,25 @@ type Measure = Exclude<keyof SheetGrid, 'cutMarks'>;
 const MEASURES: readonly { key: Measure; label: string }[] = [
   { key: 'labelWidth', label: 'Etikettbreite (mm)' },
   { key: 'labelHeight', label: 'Etiketthöhe (mm)' },
-  { key: 'columns', label: 'Spalten' },
-  { key: 'rows', label: 'Zeilen' },
   { key: 'marginTop', label: 'Rand oben (mm)' },
+  { key: 'marginBottom', label: 'Rand unten (mm)' },
   { key: 'marginLeft', label: 'Rand links (mm)' },
+  { key: 'marginRight', label: 'Rand rechts (mm)' },
   { key: 'gapX', label: 'Abstand waagerecht (mm)' },
   { key: 'gapY', label: 'Abstand senkrecht (mm)' },
 ];
 
-/** Starting values for a new format. */
+/** Starting values for a new format (3 x 6 = 18 labels on A4). */
 const NEW_GRID: SheetGrid = {
-  labelWidth: 70,
-  labelHeight: 37,
-  columns: 3,
-  rows: 8,
-  marginTop: 0.5,
-  marginLeft: 0,
+  labelWidth: 60,
+  labelHeight: 40,
+  marginTop: 10,
+  marginLeft: 10,
+  marginRight: 10,
+  marginBottom: 10,
   gapX: 0,
   gapY: 0,
-  cutMarks: false,
+  cutMarks: true,
 };
 
 /** "Bogenformate": size and grid of the labels on an A4 sheet. */
@@ -54,7 +61,7 @@ export class SheetFormatPage implements OnInit {
   // Form fields. Measures are kept as text, so "63," can be typed.
   protected readonly name = signal('');
   protected readonly texts = signal<Record<Measure, string>>(this.toTexts(NEW_GRID));
-  protected readonly cutMarks = signal(false);
+  protected readonly cutMarks = signal(true);
 
   protected readonly grid = computed<SheetGrid>(() => {
     const texts = this.texts();
@@ -62,6 +69,8 @@ export class SheetFormatPage implements OnInit {
     return { ...(values as Record<Measure, number>), cutMarks: this.cutMarks() };
   });
   protected readonly gridError = computed(() => gridError(this.grid()));
+  protected readonly computedGrid = computed(() => gridSize(this.grid()));
+  protected readonly perPage = computed(() => labelsPerPage(this.grid()));
 
   /** One sheet with empty labels for the preview. */
   protected readonly previewPages = computed(() => [
@@ -92,12 +101,16 @@ export class SheetFormatPage implements OnInit {
     this.selected.set(null);
     this.name.set('');
     this.texts.set(this.toTexts(NEW_GRID));
-    this.cutMarks.set(false);
+    this.cutMarks.set(NEW_GRID.cutMarks);
     this.error.set('');
   }
 
   protected setMeasure(key: Measure, text: string): void {
     this.texts.update((t) => ({ ...t, [key]: text }));
+  }
+
+  protected swapOrientation(): void {
+    this.texts.update((t) => ({ ...t, labelWidth: t.labelHeight, labelHeight: t.labelWidth }));
   }
 
   protected async save(event: Event): Promise<void> {

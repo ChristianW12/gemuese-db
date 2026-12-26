@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { LabelContent } from '../label-fields';
-import { paginate } from '../label-layout';
+import { labelsPerPage, paginate } from '../label-layout';
 import { ImagePosition, SheetFormat } from '../label.service';
 import { testFormats } from '../label.test-data';
 import { LabelSheets } from './label-sheets';
@@ -15,7 +15,7 @@ describe('LabelSheets', () => {
     const labels = Array.from({ length: count }, (_, i) => label(`Etikett ${i + 1}`));
     const fixture = TestBed.createComponent(LabelSheets);
     fixture.componentRef.setInput('grid', grid);
-    fixture.componentRef.setInput('pages', paginate(labels, grid.columns * grid.rows, start));
+    fixture.componentRef.setInput('pages', paginate(labels, labelsPerPage(grid), start));
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }

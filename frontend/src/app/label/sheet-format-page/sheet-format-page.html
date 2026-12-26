@@ -94,6 +94,13 @@
             </div>
           }
         </div>
+        <button
+          type="button"
+          (click)="swapOrientation()"
+          class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+        >
+          Hoch-/Querformat tauschen
+        </button>
         <label class="flex w-fit cursor-pointer items-center gap-2 text-sm text-stone-700">
           <input
             type="checkbox"
@@ -106,6 +113,11 @@
 
         @if (gridError()) {
           <p role="alert" class="text-sm text-red-700">{{ gridError() }}</p>
+        } @else {
+          <p class="text-sm text-stone-700 tabular-nums">
+            {{ computedGrid().columns }} x {{ computedGrid().rows }} = {{ perPage() }}
+            {{ perPage() === 1 ? 'Etikett' : 'Etiketten' }} pro Seite
+          </p>
         }
         @if (selected()?.templateCount; as count) {
           <p class="text-xs text-stone-500">

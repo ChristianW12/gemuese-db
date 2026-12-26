@@ -3,6 +3,8 @@ import {
   estimatedHeight,
   formatDecimal,
   gridError,
+  gridSize,
+  imageSize,
   labelPosition,
   labelsPerPage,
   paginate,
@@ -11,6 +13,70 @@ import {
 import { testFormats } from './label.test-data';
 
 const [small, cut] = testFormats;
+
+describe('gridSize', () => {
+  it('computes the exact grid for all three starting formats', () => {
+    expect(gridSize(small)).toEqual({ columns: 3, rows: 8 });
+    expect(
+      gridSize({
+        labelWidth: 63.5,
+        labelHeight: 38.1,
+        marginTop: 15.15,
+        marginLeft: 7.21,
+        marginRight: 7.21,
+        marginBottom: 15.15,
+        gapX: 2.54,
+        gapY: 0,
+        cutMarks: false,
+      }),
+    ).toEqual({ columns: 3, rows: 7 });
+    expect(gridSize(cut)).toEqual({ columns: 2, rows: 5 });
+  });
+
+  it('supports portrait labels', () => {
+    expect(
+      gridSize({
+        labelWidth: 40,
+        labelHeight: 80,
+        marginTop: 10,
+        marginLeft: 10,
+        marginRight: 10,
+        marginBottom: 10,
+        gapX: 0,
+        gapY: 0,
+        cutMarks: true,
+      }),
+    ).toEqual({ columns: 4, rows: 3 });
+  });
+
+  it('handles exact fit, slightly too big, single label and rounding', () => {
+    const base = {
+      labelWidth: 100,
+      labelHeight: 100,
+      marginTop: 0,
+      marginLeft: 0,
+      marginRight: 0,
+      marginBottom: 0,
+      gapX: 0,
+      gapY: 0,
+      cutMarks: false,
+    };
+    expect(gridSize({ ...base, labelWidth: 105, labelHeight: 99 })).toEqual({
+      columns: 2,
+      rows: 3,
+    });
+    expect(gridSize({ ...base, labelWidth: 105.03 })).toEqual({ columns: 1, rows: 2 });
+    expect(gridSize({ ...base, labelWidth: 210, labelHeight: 297 })).toEqual({
+      columns: 1,
+      rows: 1,
+    });
+    // Rounded margin within 0.02 mm tolerance keeps the column count.
+    expect(gridSize({ ...base, labelWidth: 70, marginRight: 0.01 })).toEqual({
+      columns: 3,
+      rows: 2,
+    });
+  });
+});
 
 describe('paginate', () => {
   const pageCount = (count: number, start: number) =>
@@ -42,7 +108,11 @@ describe('labelPosition', () => {
   it('counts row by row and includes margins and gaps', () => {
     expect(labelPosition(small, 0)).toEqual({ left: 0, top: 0.5 });
     expect(labelPosition(small, 4)).toEqual({ left: 70, top: 37.5 });
-    expect(labelPosition({ ...small, gapX: 2, gapY: 3 }, 4)).toEqual({ left: 72, top: 40.5 });
+    // Adding gaps requires narrower labels so 3 columns still fit on 210 mm.
+    expect(labelPosition({ ...small, labelWidth: 68, gapX: 2, gapY: 3 }, 4)).toEqual({
+      left: 70,
+      top: 40.5,
+    });
   });
 });
 
@@ -55,7 +125,7 @@ describe('cutLines', () => {
   });
 
   it('has two edges per gap', () => {
-    expect(cutLines({ ...cut, gapX: 5 }).x).toEqual([15, 105, 110, 200]);
+    expect(cutLines({ ...cut, marginRight: 10, gapX: 5 }).x).toEqual([15, 105, 110, 200]);
   });
 });
 
@@ -63,27 +133,47 @@ describe('gridError', () => {
   it('accepts grids that fit on A4', () => {
     expect(gridError(small)).toBe('');
     expect(gridError(cut)).toBe('');
-    // 3 x 7 with 63.5 mm labels: decimals must not fail by rounding.
     const decimals = {
       ...small,
       labelWidth: 63.5,
       labelHeight: 38.1,
-      rows: 7,
       marginTop: 15.15,
       marginLeft: 7.21,
+      marginRight: 7.21,
+      marginBottom: 15.15,
       gapX: 2.54,
     };
     expect(gridError(decimals)).toBe('');
+    expect(gridError({ ...small, labelWidth: 200.01, marginLeft: 5, marginRight: 5 })).toBe('');
   });
 
   it('explains what is wrong', () => {
     expect(gridError({ ...small, labelWidth: NaN })).toContain('als Zahl');
-    expect(gridError({ ...small, labelWidth: 0 })).toContain('größer als 0');
-    expect(gridError({ ...small, columns: 2.5 })).toContain('ganze Zahlen');
-    expect(gridError({ ...small, rows: 51 })).toContain('zwischen 1 und 50');
+    expect(gridError({ ...small, labelWidth: 9.9 })).toContain('mindestens 10 x 10 mm');
+    expect(gridError({ ...small, labelHeight: 0 })).toContain('mindestens 10 x 10 mm');
+    expect(gridError({ ...small, marginRight: -1 })).toContain('nicht negativ');
+    expect(gridError({ ...small, marginBottom: -1 })).toContain('nicht negativ');
     expect(gridError({ ...small, gapX: -1 })).toContain('nicht negativ');
-    expect(gridError({ ...small, marginLeft: 0.5 })).toContain('210,5 mm breit');
-    expect(gridError({ ...small, marginTop: 2 })).toContain('298 mm hoch');
+    expect(gridError({ ...small, marginLeft: 100, marginRight: 50 })).toContain(
+      '220 mm von 210 mm Breite',
+    );
+    expect(gridError({ ...small, marginTop: 200, marginBottom: 70 })).toContain(
+      '307 mm von 297 mm Höhe',
+    );
+  });
+});
+
+describe('imageSize', () => {
+  it('limits side images by inner height and half width', () => {
+    expect(imageSize(50, { labelWidth: 70, labelHeight: 37 }, 2, 'left')).toBe(33);
+    expect(imageSize(50, { labelWidth: 40, labelHeight: 80 }, 2, 'right')).toBe(18);
+  });
+
+  it('limits top images by inner width and half height', () => {
+    expect(imageSize(50, { labelWidth: 40, labelHeight: 80 }, 2, 'top')).toBe(36);
+    expect(imageSize(50, { labelWidth: 70, labelHeight: 37 }, 2, 'top')).toBe(16.5);
+    expect(imageSize(20, { labelWidth: 40, labelHeight: 80 }, 2, 'top')).toBe(20);
+    expect(imageSize(20, { labelWidth: 40, labelHeight: 40 }, 25, 'top')).toBe(0);
   });
 });
 

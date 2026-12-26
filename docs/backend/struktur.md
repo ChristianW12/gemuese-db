@@ -26,7 +26,8 @@ gemuese-db/
     │       ├── 006_entry_number.sql
     │       ├── 007_labels.sql
     │       ├── 008_label_image.sql
-    │       └── 009_label_flow.sql
+    │       ├── 009_label_flow.sql
+    │       └── 010_label_small_images.sql
     ├── schema/              # Arten, ihre Spalten und Auswahlwerte
     │   ├── model.go
     │   ├── repository.go

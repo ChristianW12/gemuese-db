@@ -96,7 +96,7 @@ Verwaltet, wie Etiketten aussehen: Bogenformate (`sheet_formats`) und Vorlagen (
 - **Modelle:** `SheetFormat` (mit `TemplateCount`), `Template` (mit `AppliesToAll`, `PlantTypeIDs`, `Image`, `Fields`, `DefaultForTypeIDs`) und `Field` (mit `Kind`, `AttributeIDs`, `HideIfMissing` und Schriftangaben). `Kind` ist `name`, `number`, `plant_type`, `available`, `description`, `attribute` oder `text`.
 - **Validierung (`validate.go`):**
   - Bogenformat: Etikett mindestens 10 x 10 mm, Ränder und Abstände nicht negativ, mindestens ein Etikett passt samt Rändern auf A4 (210 x 297 mm, Toleranz 0,02 mm).
-  - Vorlage: Der Innenabstand lässt Platz für Inhalt, mindestens eine Art oder „alle Arten“, 1 bis 30 Felder, feste Felder höchstens einmal, Cover-Bild (`left`, `right`, `top`) 5 bis 200 mm.
+  - Vorlage: Der Innenabstand lässt Platz für Inhalt, mindestens eine Art oder „alle Arten“, 1 bis 30 Felder, feste Felder höchstens einmal, Cover-Bild (`left`, `right`, `top`) 5 bis 200 mm, kleine Zusatzbilder 0 bis 5 Stück zu 4 bis 30 mm (ohne Cover auf 0 und 8 zurückgesetzt).
   - Spaltenfeld: Alle Spalten gehören zu Arten der Vorlage, pro Art höchstens eine, und keine Spalte steckt in zwei Feldern.
 - **Speichern:** Vorlage, Arten und Felder werden in **einer Transaktion** geschrieben, Felder dabei komplett ersetzt (`ReplaceContent`). Die Prüfung liest in derselben Transaktion.
 

@@ -188,7 +188,7 @@ Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder
 | **Name, Bogenformat, Innenabstand** | Grunddaten der Vorlage. |
 | **Gilt für** | „Alle Arten“ oder „Ausgewählte Arten“ mit Checkbox je Art. Jede Änderung ruft `syncFieldLinks` auf: Verknüpfungen zu abgewählten Arten entfallen, gleichnamige Spalten neuer Arten kommen dazu. |
 | **Als Standard beim Drucken vorauswählen** | Checkbox je Art im Geltungsbereich. Hat eine Art schon eine andere Standardvorlage, steht deren Name dabei. |
-| **Cover-Bild** | Position (kein Bild, links, rechts, über dem Text), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Ein Hinweis erscheint, wenn das Bild für das Etikett verkleinert wird (`imageSize`). |
+| **Cover-Bild** | Position (kein Bild, links, rechts, über dem Text), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Mit Cover zusätzlich „Kleine Bilder darunter“ (Keine, 1 bis 5) und „Größe klein (mm)“ (4 bis 30 mm). Ein Hinweis erscheint, wenn Cover oder kleine Bilder verkleinert werden (`imageLayout`). |
 | **Felder hinzufügen** | Buttons für feste Felder, freien Text und Spalten. Bereits verwendete Felder verschwinden aus der Auswahl. |
 | **Schalter „Nur Felder, die alle gewählten Arten haben“** | Blendet Spalten aus, die nicht jede gewählte Art hat, und nennt deren Zahl. |
 | **Feldliste** | Reihenfolge (↑ / ↓), Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
@@ -210,7 +210,8 @@ Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder
 | **Vorlage für alle setzen** | Ändert alle passenden Zeilen und merkt sich die Vorlage für neu hinzugefügte Einträge. Nicht passende behalten ihre, ein Hinweis nennt deren Zahl. |
 | **Startposition** | Gilt nur für die erste Gruppe (erste Vorlage). Klick auf die kleine Bogenansicht oder Zahlenfeld. Positionen davor bleiben leer. |
 | **Zusammenfassung & Gruppen** | Einträge werden nach Vorlage in der Reihenfolge ihres ersten Vorkommens gruppiert; ab der zweiten Gruppe trennt `print:break-before-page`. Verschiedene Bogenformate lösen einen Hinweis aus. |
-| **Drucken** | Wartet, bis alle Bilder aller Gruppen geladen sind, und ruft dann `window.print()` auf. Höchstens 2.000 Etiketten über alle Gruppen. |
+| **Kleine Bilder je Zeile** | Nur bei Vorlagen mit Cover und `smallCount > 0`. Button „Kleine Bilder: X von Y“ klappt Vorschaubilder der weiteren Bilder (ohne Cover) auf. Auswahl in Klickreihenfolge, Sperre bei Höchstzahl, „Automatisch“ stellt die Vorauswahl wieder her. Die Auswahl bleibt bis zum Schließen der App erhalten. |
+| **Drucken** | Wartet nur auf Bilder innerhalb von `app-label-sheets` (Vorschaubilder der Auswahl blockieren den Druck nicht) und ruft dann `window.print()` auf. Höchstens 2.000 Etiketten über alle Gruppen. |
 
 ### `LabelView` und `LabelSheets`
 

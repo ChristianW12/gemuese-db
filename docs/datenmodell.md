@@ -194,6 +194,8 @@ Spalten und Zeilen werden nicht mehr gespeichert, sondern aus Etikettgröße, R�
 | `image_position` | TEXT: `none`, `left`, `right`, `top`, Standard `none` | Cover-Bild links, rechts oder über dem Text |
 | `image_size_mm` | REAL, 5 bis 200, Standard `20` | Kantenlänge des quadratischen Bilds |
 | `image_hide_if_missing` | INTEGER (`0` / `1`), Standard `1` | Ohne Bild nutzt der Text die volle Breite, sonst bleibt der Platz frei |
+| `small_image_count` | INTEGER, 0 bis 5, Standard `0` | Höchstzahl kleiner Zusatzbilder unter dem Cover (0 = aus) |
+| `small_image_size_mm` | REAL, 4 bis 30, Standard `8` | Kantenlänge eines kleinen Zusatzbilds |
 | `created_at`, `updated_at` | TEXT (ISO 8601) | Zeitpunkte der Anlage und letzten Änderung |
 
 **`label_template_types`** ordnet Vorlagen Arten zu (`template_id`, `plant_type_id`, zusammen Primärschlüssel, beide `ON DELETE CASCADE`).
@@ -258,6 +260,10 @@ Mit dem echten Bestand getestet: 1.115 Einträge und 904 Bilder blieben vollstä
 ## Migration 009: Fortlaufende Etikettenanordnung und Hochkant-Bild
 
 `009_label_flow.sql` ersetzt `columns` und `rows` in `sheet_formats` durch `margin_right_mm` und `margin_bottom_mm`. Der bisher ungenutzte Platz wird auf 0,01 mm gerundet zum Rand, sodass bestehende Formate ihr Raster exakt behalten. Außerdem wird `image_position = 'top'` in `label_templates` erlaubt (Spaltentausch per `ALTER TABLE`, um `ON DELETE CASCADE` nicht auszulösen).
+
+## Migration 010: Kleine Zusatzbilder auf Etiketten
+
+`010_label_small_images.sql` ergänzt `label_templates` per `ALTER TABLE … ADD COLUMN` um `small_image_count` (`0` bis `5`, Standard `0`) und `small_image_size_mm` (`4` bis `30`, Standard `8`). Bestehende Vorlagen bleiben unverändert.
 
 ## Sicherungen
 

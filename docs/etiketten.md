@@ -25,13 +25,14 @@ Aus den Einträgen lassen sich Etiketten auf A4 drucken, auf Etikettenbögen ode
   - aus: Die Zeile bleibt stehen und zeigt „–“.
 - Name, Art, Verfügbarkeit und freier Text haben immer einen Wert und deshalb keinen Schalter.
 
-### Cover-Bild
+### Cover-Bild und kleine Zusatzbilder
 
 - Im Abschnitt **„Cover-Bild“** des Builders lässt sich das Cover links, rechts oder über dem Text anzeigen. Ohne Auswahl enthält das Etikett nur Text.
-- Das Bild ist quadratisch und wird dafür mittig zugeschnitten, wie in der Übersicht.
-- Neben dem Text wird es höchstens so hoch wie der Innenraum und höchstens halb so breit; über dem Text höchstens so breit wie der Innenraum und höchstens halb so hoch. Ist die gewählte Größe zu groß, weist der Builder darauf hin.
-- **„Ausblenden, wenn nicht vorhanden“** an: Ohne Bild nutzt der Text den vollen Platz. Aus: Der Platz bleibt frei.
-- Der Druckdialog öffnet sich erst, wenn alle Bilder geladen sind.
+- Unter dem Cover lässt sich eine Reihe von **1 bis 5 kleinen Zusatzbildern** (Standard: 0 / aus, Größe 4 bis 30 mm, Standard 8 mm) aktivieren. Alle Bilder sind quadratisch und mittig zugeschnitten.
+- Neben dem Text bleibt die Bildreihe innerhalb des Covers und der Innenhöhe; über dem Text innerhalb der Innenbreite und der halben Innenhöhe. Werden Cover oder kleine Bilder verkleinert, weist der Builder darauf hin.
+- **„Ausblenden, wenn nicht vorhanden“** an: Ohne Cover nutzt der Text den vollen Platz. Aus: Der Platz bleibt frei.
+- Welche Bilder in der kleinen Reihe stehen, wählt man beim Drucken pro Zeile aus den übrigen Bildern des Eintrags (Standard: erste weitere Bilder in Import-Reihenfolge). Das Cover steht nie zusätzlich in der kleinen Reihe.
+- Der Druckdialog öffnet sich erst, wenn alle Bilder auf den Etiketten geladen sind (Vorschaubilder der Auswahl blockieren den Druck nicht).
 
 ### Wenn sich das Schema ändert
 
@@ -64,5 +65,5 @@ Aus den Einträgen lassen sich Etiketten auf A4 drucken, auf Etikettenbögen ode
 - **Keine Werte in der Vorlage:** Die Inhalte kommen beim Drucken aus dem Eintrag und sind immer aktuell.
 - **Eine Darstellung für Vorschau und Druck:** `LabelView` und `LabelSheets` rechnen in Millimetern. Am Bildschirm wird nur verkleinert.
 - **Druckauswahl nicht in der Datenbank:** Einträge, Anzahl und Startposition bleiben bis zum Schließen der App erhalten.
-- **Cover-Bild als Einstellung der Vorlage, nicht als Feld:** Es steht neben den Zeilen und nicht dazwischen.
-- **Nicht enthalten:** Weitere Bilder außer dem Cover, QR-Codes, Rollendrucker, eigener PDF-Export, Import und Export von Vorlagen.
+- **Cover-Bild und kleine Bilder als Einstellung der Vorlage:** Sie stehen zusammen neben bzw. über dem Text, nicht zwischen den Zeilen.
+- **Nicht enthalten:** Freie Platzierung, mehrere Bildreihen, eigene Bilder nur für Etiketten, dauerhaft gespeicherte Bildauswahl, QR-Codes, Rollendrucker, eigener PDF-Export, Import und Export von Vorlagen.

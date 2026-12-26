@@ -52,6 +52,7 @@ const (
 	ImageNone  ImagePosition = "none"
 	ImageLeft  ImagePosition = "left"  // left of the text
 	ImageRight ImagePosition = "right" // right of the text
+	ImageTop   ImagePosition = "top"   // above the text
 )
 
 // ImageSettings describes the cover image of a label.
@@ -65,19 +66,20 @@ type ImageSettings struct {
 	HideIfMissing bool `json:"hideIfMissing"`
 }
 
-// SheetFormatInput is the size and grid of the labels on an A4 sheet (portrait).
+// SheetFormatInput is the label size, margins and gaps on an A4 sheet (portrait).
+// The number of labels per row and column is calculated from these measures.
 // All measures are in millimeters.
 type SheetFormatInput struct {
-	Name        string  `json:"name"`
-	LabelWidth  float64 `json:"labelWidth"`
-	LabelHeight float64 `json:"labelHeight"`
-	Columns     int     `json:"columns"`
-	Rows        int     `json:"rows"`
-	MarginTop   float64 `json:"marginTop"`  // sheet edge to the first label
-	MarginLeft  float64 `json:"marginLeft"` // sheet edge to the first label
-	GapX        float64 `json:"gapX"`
-	GapY        float64 `json:"gapY"`
-	CutMarks    bool    `json:"cutMarks"` // print lines for cutting plain paper
+	Name         string  `json:"name"`
+	LabelWidth   float64 `json:"labelWidth"`
+	LabelHeight  float64 `json:"labelHeight"`
+	MarginTop    float64 `json:"marginTop"`    // sheet edge to the first label
+	MarginLeft   float64 `json:"marginLeft"`   // sheet edge to the first label
+	MarginRight  float64 `json:"marginRight"`  // minimum free space on the right
+	MarginBottom float64 `json:"marginBottom"` // minimum free space at the bottom
+	GapX         float64 `json:"gapX"`
+	GapY         float64 `json:"gapY"`
+	CutMarks     bool    `json:"cutMarks"` // print lines for cutting plain paper
 }
 
 // SheetFormat is a stored sheet format.

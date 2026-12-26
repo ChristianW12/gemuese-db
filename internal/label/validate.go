@@ -15,16 +15,16 @@ const (
 	pageWidth  = 210.0
 	pageHeight = 297.0
 
-	// tolerance absorbs rounding errors when adding decimal measures.
-	tolerance = 0.01
+	// tolerance absorbs rounding errors (margins from migration 009 are rounded to 0.01 mm).
+	tolerance = 0.02
 
-	maxNameLength = 100
-	maxTextLength = 200
-	maxGrid       = 50 // columns or rows per sheet
-	maxFields     = 30
-	minFontSize   = 4
-	maxFontSize   = 72
-	maxLines      = 20
+	maxNameLength  = 100
+	maxTextLength  = 200
+	minLabelSizeMM = 10
+	maxFields      = 30
+	minFontSize    = 4
+	maxFontSize    = 72
+	maxLines       = 20
 
 	// Edge length of the cover image in millimeters.
 	minImageSize     = 5
@@ -32,35 +32,32 @@ const (
 	defaultImageSize = 20
 )
 
-// cleanFormat trims the name and checks that the grid fits on an A4 sheet.
+// cleanFormat trims the name and checks that at least one label fits on an A4 sheet.
 func cleanFormat(in SheetFormatInput) (SheetFormatInput, error) {
 	var err error
 	if in.Name, err = cleanName(in.Name); err != nil {
 		return in, err
 	}
 
-	for _, v := range []float64{in.LabelWidth, in.LabelHeight, in.MarginTop, in.MarginLeft, in.GapX, in.GapY} {
+	for _, v := range []float64{in.LabelWidth, in.LabelHeight, in.MarginTop, in.MarginLeft, in.MarginRight, in.MarginBottom, in.GapX, in.GapY} {
 		if !finite(v) {
 			return in, errors.New("Bitte nur gültige Zahlen eingeben")
 		}
 	}
-	if in.LabelWidth <= 0 || in.LabelHeight <= 0 {
-		return in, errors.New("Breite und Höhe des Etiketts müssen größer als 0 sein")
+	if in.LabelWidth < minLabelSizeMM || in.LabelHeight < minLabelSizeMM {
+		return in, fmt.Errorf("Das Etikett muss mindestens %d x %d mm groß sein", minLabelSizeMM, minLabelSizeMM)
 	}
-	if in.Columns < 1 || in.Columns > maxGrid || in.Rows < 1 || in.Rows > maxGrid {
-		return in, fmt.Errorf("Spalten und Zeilen müssen zwischen 1 und %d liegen", maxGrid)
-	}
-	if in.MarginTop < 0 || in.MarginLeft < 0 || in.GapX < 0 || in.GapY < 0 {
+	if in.MarginTop < 0 || in.MarginLeft < 0 || in.MarginRight < 0 || in.MarginBottom < 0 || in.GapX < 0 || in.GapY < 0 {
 		return in, errors.New("Ränder und Abstände dürfen nicht negativ sein")
 	}
 
-	width := in.MarginLeft + float64(in.Columns)*in.LabelWidth + float64(in.Columns-1)*in.GapX
+	width := in.MarginLeft + in.LabelWidth + in.MarginRight
 	if width > pageWidth+tolerance {
-		return in, fmt.Errorf("Die Etiketten sind zusammen %s mm breit, ein A4-Blatt hat nur %s mm", formatMM(width), formatMM(pageWidth))
+		return in, fmt.Errorf("Das Etikett passt mit den Rändern nicht auf ein A4-Blatt (%s mm von %s mm Breite)", formatMM(width), formatMM(pageWidth))
 	}
-	height := in.MarginTop + float64(in.Rows)*in.LabelHeight + float64(in.Rows-1)*in.GapY
+	height := in.MarginTop + in.LabelHeight + in.MarginBottom
 	if height > pageHeight+tolerance {
-		return in, fmt.Errorf("Die Etiketten sind zusammen %s mm hoch, ein A4-Blatt hat nur %s mm", formatMM(height), formatMM(pageHeight))
+		return in, fmt.Errorf("Das Etikett passt mit den Rändern nicht auf ein A4-Blatt (%s mm von %s mm Höhe)", formatMM(height), formatMM(pageHeight))
 	}
 	return in, nil
 }
@@ -117,7 +114,7 @@ func cleanImage(in ImageSettings) (ImageSettings, error) {
 	switch in.Position {
 	case ImageNone:
 		return ImageSettings{Position: ImageNone, Size: defaultImageSize, HideIfMissing: true}, nil
-	case ImageLeft, ImageRight:
+	case ImageLeft, ImageRight, ImageTop:
 	default:
 		return in, errors.New("Bitte eine gültige Position für das Bild wählen")
 	}

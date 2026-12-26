@@ -136,7 +136,7 @@ func count(t *testing.T, db *sql.DB, table string) int {
 // --- Sheet formats ---
 
 func validFormat() SheetFormatInput {
-	return SheetFormatInput{Name: "Eigenes", LabelWidth: 100, LabelHeight: 50, Columns: 2, Rows: 5, MarginTop: 10, MarginLeft: 5, CutMarks: true}
+	return SheetFormatInput{Name: "Eigenes", LabelWidth: 100, LabelHeight: 50, MarginTop: 10, MarginLeft: 5, MarginRight: 5, MarginBottom: 10, CutMarks: true}
 }
 
 func TestSheetFormatCRUD(t *testing.T) {
@@ -153,7 +153,7 @@ func TestSheetFormatCRUD(t *testing.T) {
 		t.Errorf("created: %+v", created)
 	}
 
-	_, err = f.svc.CreateSheetFormat(ctx, SheetFormatInput{Name: "EIGENES", LabelWidth: 10, LabelHeight: 10, Columns: 1, Rows: 1})
+	_, err = f.svc.CreateSheetFormat(ctx, SheetFormatInput{Name: "EIGENES", LabelWidth: 10, LabelHeight: 10})
 	wantError(t, err, "gibt es bereits")
 
 	in = validFormat()
@@ -189,7 +189,7 @@ func TestSheetFormatInUse(t *testing.T) {
 	wantError(t, f.svc.DeleteSheetFormat(ctx, f.format), "2 Vorlagen verwendet")
 
 	// The smaller label would have no room inside the 10 mm margins.
-	small := SheetFormatInput{Name: "Mini", LabelWidth: 70, LabelHeight: 20, Columns: 3, Rows: 8}
+	small := SheetFormatInput{Name: "Mini", LabelWidth: 70, LabelHeight: 20}
 	_, err := f.svc.UpdateSheetFormat(ctx, f.format, small)
 	wantError(t, err, "zu klein für den Innenabstand")
 }
@@ -201,21 +201,23 @@ func TestSheetFormatValidation(t *testing.T) {
 		want   string // empty = valid
 	}{
 		{"valid", func(*SheetFormatInput) {}, ""},
+		{"portrait", func(in *SheetFormatInput) { in.LabelWidth = 40; in.LabelHeight = 80 }, ""},
 		{"exactly the page", func(in *SheetFormatInput) {
-			*in = SheetFormatInput{Name: "A4", LabelWidth: 210, LabelHeight: 297, Columns: 1, Rows: 1}
+			*in = SheetFormatInput{Name: "A4", LabelWidth: 210, LabelHeight: 297}
 		}, ""},
-		{"rounding within tolerance", func(in *SheetFormatInput) { in.LabelWidth = 102.504 }, ""},
+		{"rounding within tolerance", func(in *SheetFormatInput) { in.LabelWidth = 200.01 }, ""},
 		{"empty name", func(in *SheetFormatInput) { in.Name = "  " }, "nicht leer"},
 		{"long name", func(in *SheetFormatInput) { in.Name = strings.Repeat("ä", 101) }, "höchstens 100"},
 		{"not a number", func(in *SheetFormatInput) { in.GapX = math.NaN() }, "gültige Zahlen"},
 		{"infinite", func(in *SheetFormatInput) { in.LabelWidth = math.Inf(1) }, "gültige Zahlen"},
-		{"no width", func(in *SheetFormatInput) { in.LabelWidth = 0 }, "größer als 0"},
-		{"no columns", func(in *SheetFormatInput) { in.Columns = 0 }, "zwischen 1 und 50"},
-		{"too many rows", func(in *SheetFormatInput) { in.Rows = 51 }, "zwischen 1 und 50"},
-		{"negative margin", func(in *SheetFormatInput) { in.MarginTop = -1 }, "nicht negativ"},
+		{"too small width", func(in *SheetFormatInput) { in.LabelWidth = 9.9 }, "mindestens 10 x 10 mm"},
+		{"too small height", func(in *SheetFormatInput) { in.LabelHeight = 0 }, "mindestens 10 x 10 mm"},
+		{"negative margin top", func(in *SheetFormatInput) { in.MarginTop = -1 }, "nicht negativ"},
+		{"negative margin right", func(in *SheetFormatInput) { in.MarginRight = -1 }, "nicht negativ"},
+		{"negative margin bottom", func(in *SheetFormatInput) { in.MarginBottom = -1 }, "nicht negativ"},
 		{"negative gap", func(in *SheetFormatInput) { in.GapY = -1 }, "nicht negativ"},
-		{"too wide", func(in *SheetFormatInput) { in.GapX = 5.5 }, "210,5 mm breit"},
-		{"too high", func(in *SheetFormatInput) { in.MarginTop = 48 }, "298 mm hoch"},
+		{"too wide", func(in *SheetFormatInput) { in.MarginLeft = 100; in.MarginRight = 15 }, "215 mm von 210 mm Breite"},
+		{"too high", func(in *SheetFormatInput) { in.MarginTop = 200; in.MarginBottom = 50 }, "300 mm von 297 mm Höhe"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -400,7 +402,7 @@ func TestTemplateValidation(t *testing.T) {
 		{"unknown format", func(in *TemplateInput) { in.SheetFormatID = 999 }, "Bogenformat wählen"},
 		{"negative padding", func(in *TemplateInput) { in.Padding = -1 }, "nicht negativ"},
 		{"padding fills the label", func(in *TemplateInput) { in.Padding = 18.5 }, "keinen Platz"},
-		{"unknown image position", func(in *TemplateInput) { in.Image.Position = "top" }, "Position für das Bild"},
+		{"unknown image position", func(in *TemplateInput) { in.Image.Position = "bottom" }, "Position für das Bild"},
 		{"image too small", func(in *TemplateInput) { in.Image.Size = 4 }, "zwischen 5 und 200 mm"},
 		{"image size not a number", func(in *TemplateInput) { in.Image.Size = math.NaN() }, "zwischen 5 und 200 mm"},
 		{"no type", func(in *TemplateInput) { in.PlantTypeIDs = nil }, "mindestens eine Art"},

@@ -579,3 +579,102 @@ FROM label_templates`)
 		t.Errorf("foreign key violations in %v", fk)
 	}
 }
+
+// Migration 009 replaces columns and rows with right/bottom margins and allows image_position = 'top'.
+func TestMigrate009LabelFlow(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 8); err != nil {
+		t.Fatal(err)
+	}
+
+	// Custom format with fewer columns than would fit on the page (2 x 4 of 60 x 40 mm).
+	mustExec(t, db, `
+INSERT INTO sheet_formats (id, name, label_width_mm, label_height_mm, columns, rows, margin_top_mm, margin_left_mm, gap_x_mm, gap_y_mm, cut_marks)
+VALUES (4, 'Schmal', 60, 40, 2, 4, 10, 10, 5, 5, 1);
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing, created_at, updated_at)
+VALUES (1, 'Klein', 1, 0, 3, 'left', 25, 0, 't1', 't2');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10);
+UPDATE plant_types SET default_label_template_id = 1 WHERE id = 1;`)
+
+	if err := migrateTo(ctx, db, "", 9); err != nil {
+		t.Fatalf("migrate to 009: %v", err)
+	}
+
+	// Old columns and rows fields are gone, new margin columns exist.
+	cols := strings.Join(queryStrings(t, db, "SELECT name FROM pragma_table_info('sheet_formats') ORDER BY cid"), ",")
+	if strings.Contains(cols, "columns") || strings.Contains(cols, "rows") || !strings.Contains(cols, "margin_right_mm") || !strings.Contains(cols, "margin_bottom_mm") {
+		t.Errorf("sheet_formats columns: %s", cols)
+	}
+
+	// Verify computed grid matches the previous columns x rows for all formats (tolerance 0.02 mm).
+	rows, err := db.Query(`
+SELECT name, label_width_mm, label_height_mm, margin_left_mm, margin_right_mm, margin_top_mm, margin_bottom_mm, gap_x_mm, gap_y_mm
+FROM sheet_formats ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	wantGrids := map[string]struct{ cols, rows int }{
+		"3 x 8 (70 x 37 mm)":                  {3, 8},
+		"3 x 7 (63,5 x 38,1 mm)":              {3, 7},
+		"Zum Ausschneiden 2 x 5 (90 x 50 mm)": {2, 5},
+		"Schmal":                              {2, 4},
+	}
+	for rows.Next() {
+		var name string
+		var w, h, ml, mr, mt, mb, gx, gy float64
+		if err := rows.Scan(&name, &w, &h, &ml, &mr, &mt, &mb, &gx, &gy); err != nil {
+			t.Fatal(err)
+		}
+		gotCols := int((210 - ml - mr + gx + 0.02) / (w + gx))
+		gotRows := int((297 - mt - mb + gy + 0.02) / (h + gy))
+		want, ok := wantGrids[name]
+		if !ok {
+			t.Errorf("unexpected format %q", name)
+			continue
+		}
+		if gotCols != want.cols || gotRows != want.rows {
+			t.Errorf("%s: got %dx%d (margins r=%.2f b=%.2f), want %dx%d", name, gotCols, gotRows, mr, mb, want.cols, want.rows)
+		}
+	}
+
+	// Templates, fields, types and defaults remain intact.
+	got := queryStrings(t, db, `
+SELECT name || '|' || sheet_format_id || '|' || applies_to_all || '|' || padding_mm || '|' || created_at || '|' || updated_at
+       || '|' || image_position || '|' || image_size_mm || '|' || image_hide_if_missing
+FROM label_templates`)
+	if want := []string{"Klein|1|0|3.0|t1|t2|left|25.0|0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("template:\n got %v\nwant %v", got, want)
+	}
+	for _, q := range []string{
+		"SELECT rowid FROM label_template_types",
+		"SELECT rowid FROM label_field_attributes",
+		"SELECT id FROM plant_types WHERE default_label_template_id = 1",
+	} {
+		if r := queryStrings(t, db, q); len(r) != 1 {
+			t.Errorf("%s: got %d rows, want 1", q, len(r))
+		}
+	}
+
+	// 'top' is allowed, unknown image positions and negative margins are rejected.
+	mustExec(t, db, `UPDATE label_templates SET image_position = 'top'`)
+	for _, q := range []string{
+		`UPDATE label_templates SET image_position = 'bottom'`,
+		`UPDATE sheet_formats SET margin_right_mm = -1 WHERE id = 1`,
+		`UPDATE sheet_formats SET margin_bottom_mm = -1 WHERE id = 1`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+}

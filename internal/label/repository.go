@@ -54,8 +54,9 @@ func (r *Repository) Format(ctx context.Context, id int64) (SheetFormat, error) 
 // (never user input); args are its parameters.
 func (r *Repository) formats(ctx context.Context, where string, args ...any) ([]SheetFormat, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT f.id, f.name, f.label_width_mm, f.label_height_mm, f.columns, f.rows,
-       f.margin_top_mm, f.margin_left_mm, f.gap_x_mm, f.gap_y_mm, f.cut_marks,
+SELECT f.id, f.name, f.label_width_mm, f.label_height_mm,
+       f.margin_top_mm, f.margin_left_mm, f.margin_right_mm, f.margin_bottom_mm,
+       f.gap_x_mm, f.gap_y_mm, f.cut_marks,
        (SELECT COUNT(*) FROM label_templates WHERE sheet_format_id = f.id)
 FROM sheet_formats f `+where+`
 ORDER BY f.name COLLATE NOCASE, f.id`, args...)
@@ -68,8 +69,9 @@ ORDER BY f.name COLLATE NOCASE, f.id`, args...)
 	list := []SheetFormat{}
 	for rows.Next() {
 		var f SheetFormat
-		err := rows.Scan(&f.ID, &f.Name, &f.LabelWidth, &f.LabelHeight, &f.Columns, &f.Rows,
-			&f.MarginTop, &f.MarginLeft, &f.GapX, &f.GapY, &f.CutMarks, &f.TemplateCount)
+		err := rows.Scan(&f.ID, &f.Name, &f.LabelWidth, &f.LabelHeight,
+			&f.MarginTop, &f.MarginLeft, &f.MarginRight, &f.MarginBottom,
+			&f.GapX, &f.GapY, &f.CutMarks, &f.TemplateCount)
 		if err != nil {
 			return nil, err
 		}
@@ -82,9 +84,9 @@ ORDER BY f.name COLLATE NOCASE, f.id`, args...)
 func (r *Repository) InsertFormat(ctx context.Context, in SheetFormatInput) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 INSERT INTO sheet_formats
-  (name, label_width_mm, label_height_mm, columns, rows, margin_top_mm, margin_left_mm, gap_x_mm, gap_y_mm, cut_marks)
+  (name, label_width_mm, label_height_mm, margin_top_mm, margin_left_mm, margin_right_mm, margin_bottom_mm, gap_x_mm, gap_y_mm, cut_marks)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.Name, in.LabelWidth, in.LabelHeight, in.Columns, in.Rows, in.MarginTop, in.MarginLeft, in.GapX, in.GapY, in.CutMarks)
+		in.Name, in.LabelWidth, in.LabelHeight, in.MarginTop, in.MarginLeft, in.MarginRight, in.MarginBottom, in.GapX, in.GapY, in.CutMarks)
 	if err != nil {
 		return 0, mapConstraintError(err)
 	}
@@ -95,10 +97,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 func (r *Repository) UpdateFormat(ctx context.Context, id int64, in SheetFormatInput) error {
 	res, err := r.db.ExecContext(ctx, `
 UPDATE sheet_formats
-SET name = ?, label_width_mm = ?, label_height_mm = ?, columns = ?, rows = ?,
-    margin_top_mm = ?, margin_left_mm = ?, gap_x_mm = ?, gap_y_mm = ?, cut_marks = ?
+SET name = ?, label_width_mm = ?, label_height_mm = ?,
+    margin_top_mm = ?, margin_left_mm = ?, margin_right_mm = ?, margin_bottom_mm = ?,
+    gap_x_mm = ?, gap_y_mm = ?, cut_marks = ?
 WHERE id = ?`,
-		in.Name, in.LabelWidth, in.LabelHeight, in.Columns, in.Rows, in.MarginTop, in.MarginLeft, in.GapX, in.GapY, in.CutMarks, id)
+		in.Name, in.LabelWidth, in.LabelHeight, in.MarginTop, in.MarginLeft, in.MarginRight, in.MarginBottom, in.GapX, in.GapY, in.CutMarks, id)
 	if err != nil {
 		return mapConstraintError(err)
 	}

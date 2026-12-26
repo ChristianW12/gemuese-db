@@ -4,7 +4,7 @@ Aus den Einträgen lassen sich Etiketten auf A4 drucken, auf Etikettenbögen ode
 
 ## Begriffe
 
-- **Bogenformat:** Größe und Raster der Etiketten auf einem A4-Blatt (hoch), mit Rändern, Abständen und optionalen Schnittlinien. Mehrere Vorlagen können dasselbe Format nutzen.
+- **Bogenformat:** Größe der Etiketten, Seitenränder (oben, unten, links, rechts), Abstände und optionale Schnittlinien auf einem A4-Blatt (hoch). Wie viele Etiketten auf das Blatt passen, wird daraus berechnet. Hochkant-Etiketten sind möglich. Mehrere Vorlagen können dasselbe Format nutzen.
 - **Vorlage:** Legt fest, für welche Arten sie gilt und welche Felder in welcher Reihenfolge und Schrift auf dem Etikett stehen.
 - **Standardvorlage:** Wird beim Drucken von Einträgen einer Art vorausgewählt.
 
@@ -27,10 +27,10 @@ Aus den Einträgen lassen sich Etiketten auf A4 drucken, auf Etikettenbögen ode
 
 ### Cover-Bild
 
-- Im Abschnitt **„Cover-Bild“** des Builders lässt sich das Cover links oder rechts neben dem Text anzeigen. Ohne Auswahl enthält das Etikett nur Text.
+- Im Abschnitt **„Cover-Bild“** des Builders lässt sich das Cover links, rechts oder über dem Text anzeigen. Ohne Auswahl enthält das Etikett nur Text.
 - Das Bild ist quadratisch und wird dafür mittig zugeschnitten, wie in der Übersicht.
-- Es wird höchstens so hoch wie das Etikett innerhalb des Innenabstands und höchstens halb so breit. Ist die gewählte Größe zu groß, weist der Builder darauf hin.
-- **„Ausblenden, wenn nicht vorhanden“** an: Ohne Bild nutzt der Text die volle Breite. Aus: Der Platz bleibt frei.
+- Neben dem Text wird es höchstens so hoch wie der Innenraum und höchstens halb so breit; über dem Text höchstens so breit wie der Innenraum und höchstens halb so hoch. Ist die gewählte Größe zu groß, weist der Builder darauf hin.
+- **„Ausblenden, wenn nicht vorhanden“** an: Ohne Bild nutzt der Text den vollen Platz. Aus: Der Platz bleibt frei.
 - Der Druckdialog öffnet sich erst, wenn alle Bilder geladen sind.
 
 ### Wenn sich das Schema ändert
@@ -44,13 +44,17 @@ Aus den Einträgen lassen sich Etiketten auf A4 drucken, auf Etikettenbögen ode
 
 ## Drucken
 
+- Etiketten werden fortlaufend Reihe für Reihe von links nach rechts angeordnet. Passt keine Reihe mehr, beginnt eine neue Seite.
+- Auf einer Seite liegen nur Etiketten **derselben Vorlage**. Einträge derselben Vorlage werden in der Reihenfolge ihres ersten Vorkommens zusammengefasst; jede weitere Vorlage beginnt auf einer neuen Seite.
+- Die Startposition gilt nur für die erste Seite (erste Vorlage). Weitere Vorlagen beginnen oben links.
+- Die Vorlage wird pro Eintrag gewählt (bevorzugte Vorlage, sonst Standardvorlage der Art, sonst erste passende). Derselbe Eintrag kann mit verschiedenen Vorlagen mehrfach in der Liste stehen.
 - Gedruckt wird über den Druckdialog des Systems (`window.print()`). Er kann auch als PDF speichern.
 - Im Dialog **A4** und **100 % (Tatsächliche Größe)** wählen. „An Seite anpassen“ verschiebt das Raster.
 - Viele Drucker können den äußeren Rand des Blatts nicht bedrucken. Schneidet der Drucker Inhalte ab, hilft ein größerer Innenabstand in der Vorlage.
 - Höchstens 500 Etiketten pro Eintrag und 2.000 pro Druck.
-- Passt der Inhalt nicht auf das Etikett, wird er unten abgeschnitten. Der Builder warnt vorher anhand einer Schätzung.
+- Passt der Inhalt nicht auf das Etikett, wird er unten abgeschnitten. Der Builder warnt vorher anhand einer Schätzung (inkl. Bild über dem Text).
 
-**Geprüft** ist der Druck mit Edge als PDF (gleiche Technik wie WebView2 unter Windows): Seitenzahl, A4-Format und Startposition stimmen. Der Druck auf Papier unter Windows und Linux ist noch offen (siehe `TODOS.md`).
+**Geprüft** ist der Druck mit Edge als PDF (gleiche Technik wie WebView2 unter Windows): Seitenzahl, A4-Format, Hochkant-Etiketten, Vorlagentrennung und Startposition stimmen. Der Druck auf Papier unter Windows und Linux ist noch offen (siehe `TODOS.md`).
 
 ## Entscheidungen
 

@@ -78,7 +78,7 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
 | `#/etiketten` | `TemplateList` | Etiketten |
 | `#/etiketten/formate` | `SheetFormatPage` | Bogenformate |
-| `#/etiketten/drucken` | `LabelPrint` (optional `?eintrag=<id>&vorlage=<id>&anzahl=<n>&start=<n>`) | Etiketten drucken |
+| `#/etiketten/drucken` | `LabelPrint` (optional `?eintrag=<id>[,<id>…]&vorlage=<id>&anzahl=<n>&start=<n>`) | Etiketten drucken |
 | `#/etiketten/neu` | `TemplateBuilder` | Neue Vorlage |
 | `#/etiketten/:id` | `TemplateBuilder` | Vorlage bearbeiten |
 | `#/verwalten` | Weiterleitung auf `schema` (frühere Seite „Einträge verwalten“) | – |

@@ -177,7 +177,7 @@ Liste aller Vorlagen mit Geltungsbereich („Alle Arten“, Namen der Arten oder
 
 ### Seite „Bogenformate“ (`SheetFormatPage`, `#/etiketten/formate`)
 
-Links die Formate, in der Mitte das Formular, rechts die A4-Vorschau. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange das Raster nicht passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt.
+Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder, Abstände, Schnittlinien), rechts die A4-Vorschau. **„Hoch-/Querformat tauschen“** vertauscht Breite und Höhe. Unter dem Formular steht das berechnete Raster (z. B. `3 x 6 = 18 Etiketten pro Seite`). Neue Formate starten mit 60 x 40 mm, 10 mm Rand rundum und Schnittlinien. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange kein Etikett auf A4 passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt.
 
 ### Builder (`TemplateBuilder`, `#/etiketten/neu` und `#/etiketten/:id`)
 
@@ -188,7 +188,7 @@ Links die Formate, in der Mitte das Formular, rechts die A4-Vorschau. Maße sind
 | **Name, Bogenformat, Innenabstand** | Grunddaten der Vorlage. |
 | **Gilt für** | „Alle Arten“ oder „Ausgewählte Arten“ mit Checkbox je Art. Jede Änderung ruft `syncFieldLinks` auf: Verknüpfungen zu abgewählten Arten entfallen, gleichnamige Spalten neuer Arten kommen dazu. |
 | **Als Standard beim Drucken vorauswählen** | Checkbox je Art im Geltungsbereich. Hat eine Art schon eine andere Standardvorlage, steht deren Name dabei. |
-| **Cover-Bild** | Position (kein Bild, links, rechts), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Ein Hinweis erscheint, wenn das Bild für das Etikett verkleinert wird (`imageSize`). |
+| **Cover-Bild** | Position (kein Bild, links, rechts, über dem Text), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Ein Hinweis erscheint, wenn das Bild für das Etikett verkleinert wird (`imageSize`). |
 | **Felder hinzufügen** | Buttons für feste Felder, freien Text und Spalten. Bereits verwendete Felder verschwinden aus der Auswahl. |
 | **Schalter „Nur Felder, die alle gewählten Arten haben“** | Blendet Spalten aus, die nicht jede gewählte Art hat, und nennt deren Zahl. |
 | **Feldliste** | Reihenfolge (↑ / ↓), Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
@@ -199,16 +199,18 @@ Links die Formate, in der Mitte das Formular, rechts die A4-Vorschau. Maße sind
 
 ### Seite „Etiketten drucken“ (`LabelPrint`, `#/etiketten/drucken`)
 
-- **Verbundene Services:** `LabelPrintState` (Auswahl), `LabelService`, `SchemaService`, `EntryService`
-- **Query-Parameter:** `eintrag`, `vorlage`, `anzahl`, `start`. Ungültige Werte werden ignoriert. Ist `eintrag` noch nicht in der Auswahl, ersetzt er sie, damit keine ältere Auswahl versehentlich mitgedruckt wird.
+- **Verbundene Services:** `LabelPrintState` (Auswahl mit `key` und `templateId` je Zeile sowie `preferredTemplateId`), `LabelService`, `SchemaService`, `EntryService`
+- **Query-Parameter:** `eintrag` (eine oder kommagetrennte IDs), `vorlage`, `anzahl`, `start`. `?eintrag=` startet immer eine neue Auswahl und setzt Startposition sowie bevorzugte Vorlage zurück. `?vorlage=` ohne `eintrag` wirkt wie „Vorlage für alle setzen“. Nach dem Übernehmen werden die Parameter per `replaceUrl` aus der Adresse entfernt.
 
 | Element | Aktion & Logik |
 |---|---|
-| **Suchfeld** | Fuzzy-Suche über alle Einträge, höchstens 20 Treffer. Klick fügt den Eintrag hinzu. Der vollständige Eintrag wird dann per `EntryService.get` geladen. |
-| **Anzahl** | 1 bis 500 je Eintrag. „Anzahl für alle setzen“ übernimmt einen Wert für alle. |
-| **Vorlage** | Vorausgewählt ist die Standardvorlage, wenn alle Einträge dieselbe Art haben, sonst die erste passende. Einträge, für die die Vorlage nicht gilt, werden markiert und nicht gedruckt. |
-| **Startposition** | Klick auf die kleine Bogenansicht oder Zahlenfeld. Positionen davor bleiben leer. |
-| **Drucken** | Wartet, bis alle Bilder geladen sind, und ruft dann `window.print()` auf. Aktiv, sobald alle Einträge geladen sind. Höchstens 2.000 Etiketten pro Druck. |
+| **Suchfeld** | Fuzzy-Suche über alle Einträge (bereits gewählte bleiben auswählbar), höchstens 20 Treffer. Erneutes Hinzufügen mit derselben Vorlage erhöht die Anzahl (max. 500), sonst entsteht eine weitere Zeile. |
+| **Anzahl** | 1 bis 500 je Zeile. „Anzahl für alle setzen“ übernimmt einen Wert für alle. |
+| **Vorlage je Zeile** | Bietet nur passende Vorlagen (Standard: bevorzugte, sonst Standardvorlage der Art, sonst erste passende). Ohne passende Vorlage steht dort „Keine passende Vorlage“ und der Eintrag wird nicht gedruckt. |
+| **Vorlage für alle setzen** | Ändert alle passenden Zeilen und merkt sich die Vorlage für neu hinzugefügte Einträge. Nicht passende behalten ihre, ein Hinweis nennt deren Zahl. |
+| **Startposition** | Gilt nur für die erste Gruppe (erste Vorlage). Klick auf die kleine Bogenansicht oder Zahlenfeld. Positionen davor bleiben leer. |
+| **Zusammenfassung & Gruppen** | Einträge werden nach Vorlage in der Reihenfolge ihres ersten Vorkommens gruppiert; ab der zweiten Gruppe trennt `print:break-before-page`. Verschiedene Bogenformate lösen einen Hinweis aus. |
+| **Drucken** | Wartet, bis alle Bilder aller Gruppen geladen sind, und ruft dann `window.print()` auf. Höchstens 2.000 Etiketten über alle Gruppen. |
 
 ### `LabelView` und `LabelSheets`
 

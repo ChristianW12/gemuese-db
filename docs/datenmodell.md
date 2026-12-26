@@ -175,11 +175,12 @@ Alle Maße sind Millimeter, das Papier ist immer A4 hoch. Bedienung und Entschei
 |---|---|---|
 | `id` | INTEGER, Primärschlüssel | ID des Formats |
 | `name` | TEXT, eindeutig ohne Beachtung der Groß-/Kleinschreibung | Name (max. 100 Zeichen) |
-| `label_width_mm`, `label_height_mm` | REAL, größer als 0 | Größe eines Etiketts |
-| `columns`, `rows` | INTEGER, mindestens 1 | Etiketten neben- und untereinander |
-| `margin_top_mm`, `margin_left_mm` | REAL, Standard `0` | Abstand vom Blattrand zum ersten Etikett |
+| `label_width_mm`, `label_height_mm` | REAL, größer als 0 (Prüfregel: mind. 10 mm) | Größe eines Etiketts |
+| `margin_top_mm`, `margin_left_mm`, `margin_right_mm`, `margin_bottom_mm` | REAL, Standard `0` | Seitenränder (rechts/unten sind Mindestränder) |
 | `gap_x_mm`, `gap_y_mm` | REAL, Standard `0` | Abstand zwischen den Etiketten |
 | `cut_marks` | INTEGER (`0` / `1`) | Schnittlinien drucken |
+
+Spalten und Zeilen werden nicht mehr gespeichert, sondern aus Etikettgröße, Rändern und Abständen berechnet.
 
 **`label_templates`** (Vorlagen)
 
@@ -190,7 +191,7 @@ Alle Maße sind Millimeter, das Papier ist immer A4 hoch. Bedienung und Entschei
 | `sheet_format_id` | INTEGER, Pflicht, → `sheet_formats.id` | Bogenformat, `ON DELETE RESTRICT` |
 | `applies_to_all` | INTEGER (`0` / `1`), Standard `1` | Gilt für alle Arten. Bei `0` zählen die Zeilen in `label_template_types`. |
 | `padding_mm` | REAL, Standard `2` | Innenabstand des Etiketts |
-| `image_position` | TEXT: `none`, `left`, `right`, Standard `none` | Cover-Bild links oder rechts neben dem Text |
+| `image_position` | TEXT: `none`, `left`, `right`, `top`, Standard `none` | Cover-Bild links, rechts oder über dem Text |
 | `image_size_mm` | REAL, 5 bis 200, Standard `20` | Kantenlänge des quadratischen Bilds |
 | `image_hide_if_missing` | INTEGER (`0` / `1`), Standard `1` | Ohne Bild nutzt der Text die volle Breite, sonst bleibt der Platz frei |
 | `created_at`, `updated_at` | TEXT (ISO 8601) | Zeitpunkte der Anlage und letzten Änderung |
@@ -253,6 +254,10 @@ Mit dem echten Bestand getestet: 1.115 Einträge und 904 Bilder blieben vollstä
 ## Migration 008: Cover-Bild auf Etiketten
 
 `008_label_image.sql` ergänzt `label_templates` per `ALTER TABLE … ADD COLUMN` um `image_position`, `image_size_mm` und `image_hide_if_missing`. Bestehende Vorlagen bleiben unverändert und haben zunächst kein Bild.
+
+## Migration 009: Fortlaufende Etikettenanordnung und Hochkant-Bild
+
+`009_label_flow.sql` ersetzt `columns` und `rows` in `sheet_formats` durch `margin_right_mm` und `margin_bottom_mm`. Der bisher ungenutzte Platz wird auf 0,01 mm gerundet zum Rand, sodass bestehende Formate ihr Raster exakt behalten. Außerdem wird `image_position = 'top'` in `label_templates` erlaubt (Spaltentausch per `ALTER TABLE`, um `ON DELETE CASCADE` nicht auszulösen).
 
 ## Sicherungen
 

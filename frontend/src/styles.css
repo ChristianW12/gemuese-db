@@ -4,6 +4,12 @@
 
 @layer base {
   body {
-    @apply min-h-screen bg-stone-50 text-stone-900 antialiased;
+    @apply min-h-screen bg-stone-50 text-stone-900 antialiased print:min-h-0 print:bg-white;
   }
+}
+
+/* Labels are the only thing the app prints: always A4, the sheet format defines the margins. */
+@page {
+  size: A4;
+  margin: 0;
 }

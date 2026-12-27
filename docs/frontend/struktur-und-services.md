@@ -6,7 +6,7 @@ Dieses Dokument beschreibt den technischen Aufbau des Angular-Frontends, das Rou
 
 - **Framework:** Angular 22 mit Standalone Components (`@Component` ohne `NgModule`) und reaktiven **Signals** (`signal`, `computed`, `effect`, `input`, `output`, `model`).
 - **Styling:** Tailwind CSS 4. Ruhige `stone`-Grautöne für Flächen, Rahmen und Text; `green-700` ausschließlich für Primäraktionen und aktive Zustände; `red-700` für destruktive Bestätigungen und Fehlermeldungen.
-- **Backend-Zugriff:** Ausschließlich über vier Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
+- **Backend-Zugriff:** Ausschließlich über fünf Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `LabelService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
 
 ## Ordnerstruktur
 
@@ -32,7 +32,20 @@ frontend/
     ├── schema/
     │   ├── schema.service.ts         # Angular-Service + geteilter Signal-State für Arten und Spalten
     │   ├── schema-messages.ts        # Texte für Löschdialoge und Ausfüll-Angaben
+    │   ├── known-attributes.ts       # Reine Funktionen: Spalten und Auswahlwerte über alle Arten
     │   └── schema-page/              # Seite „Arten & Schema“ (Generator)
+    ├── label/
+    │   ├── label.service.ts          # Angular-Service + geteilter Signal-State für Vorlagen und Bogenformate
+    │   ├── label-fields.ts           # Reine Funktionen: Feldauswahl, Spalten verknüpfen, Werte auflösen
+    │   ├── label-layout.ts           # Reine Funktionen: Raster, Seitenaufteilung, Maße
+    │   ├── number-field.ts           # Zahlen aus Eingabefeldern lesen und begrenzen
+    │   ├── label-print-state.ts      # Druckauswahl (bleibt bis zum Schließen der App)
+    │   ├── label-view/               # Komponente: ein Etikett in echter Größe
+    │   ├── label-sheets/             # Komponente: A4-Bögen für Vorschau und Druck
+    │   ├── template-list/            # Seite „Etiketten“
+    │   ├── template-builder/         # Seite „Neue Vorlage“ & „Vorlage bearbeiten“
+    │   ├── sheet-format-page/        # Seite „Bogenformate“
+    │   └── label-print/              # Seite „Etiketten drucken“
     ├── update/
     │   └── update.service.ts         # Angular-Service: Update prüfen und installieren
     ├── image/
@@ -43,6 +56,8 @@ frontend/
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
         ├── step-slider/              # Slider mit festen Stufen (runde Schiene, Punkte an den Stufen)
+        ├── month-picker/             # Zwölf Kästchen zur Auswahl von Monaten
+        ├── suggest-input/            # Freies Textfeld mit Vorschlägen (Fuzzy-Suche)
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
         ├── format.ts                 # Datums-, Zahlen- und Textformatierung
         └── errors.ts                 # Fehlertext-Extraktion aus Backend-Fehlern
@@ -52,7 +67,7 @@ frontend/
 
 In `app.config.ts` ist der Angular-Router mit zwei Optionen konfiguriert:
 - **`withHashLocation()`:** Alle Routen laufen über `#/...` (z. B. `#/eintraege/5`). Dadurch fordert die Webview beim eingebetteten Wails-Asset-Server immer `/` an und vermeidet 404-Fehler bei Unterpfaden.
-- **`withComponentInputBinding()`:** Routenparameter wie `:id` werden automatisch an ein gleichnamiges `input()`-Signal der Zielkomponente übergeben (genutzt in `EntryDetail` und `EntryForm`).
+- **`withComponentInputBinding()`:** Routenparameter wie `:id` werden automatisch an ein gleichnamiges `input()`-Signal der Zielkomponente übergeben (genutzt in `EntryDetail`, `EntryForm` und `TemplateBuilder`). Query-Parameter kommen auf demselben Weg an (`SchemaPage`, `LabelPrint`).
 
 Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) geladen:
 
@@ -64,10 +79,15 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/eintraege/:id` | `EntryDetail` | Eintrag |
 | `#/eintraege/:id/bearbeiten` | `EntryForm` | Eintrag bearbeiten |
 | `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
+| `#/etiketten` | `TemplateList` | Etiketten |
+| `#/etiketten/formate` | `SheetFormatPage` | Bogenformate |
+| `#/etiketten/drucken` | `LabelPrint` (optional `?eintrag=<id>[,<id>…]&vorlage=<id>&anzahl=<n>&start=<n>`) | Etiketten drucken |
+| `#/etiketten/neu` | `TemplateBuilder` | Neue Vorlage |
+| `#/etiketten/:id` | `TemplateBuilder` | Vorlage bearbeiten |
 | `#/verwalten` | Weiterleitung auf `schema` (frühere Seite „Einträge verwalten“) | – |
 | `**` (Unbekannt) | Weiterleitung auf `eintraege` | – |
 
-Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird.
+Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird. Dasselbe gilt für die festen Pfade vor `etiketten/:id`. Die beiden Builder-Routen haben einen `canDeactivate`-Guard, der bei ungespeicherten Änderungen nachfragt.
 
 ---
 
@@ -103,6 +123,11 @@ Verbindet die UI mit `gemuese-db/internal/image.Service` sowie der `@wailsio/run
 - `onFilesDropped(handler)` → `Events.On('files-dropped', ...)`: Lauscht auf Dateipfade, die `main.go` beim Drag-and-Drop ins Fenster emittiert, und gibt eine Unsubscribe-Funktion zurück.
 - `pickFiles()` → `Dialogs.OpenFile(...)`: Öffnet den nativen Betriebssystem-Dateidialog mit Mehrfachauswahl und Bildfilter (`*.jpg;*.jpeg;*.png;*.webp;*.gif`).
 
+### 5. `LabelService` (`label/label.service.ts`)
+Verbindet die UI mit `gemuese-db/internal/label.Service` und hält Vorlagen und Bogenformate als Signale (`templates`, `formats`):
+- `load()` → `LabelApi.ListTemplates()` und `ListSheetFormats()`: Lädt beides und normalisiert leere Go-Slices auf `[]`.
+- `createTemplate` / `updateTemplate` / `duplicateTemplate` / `deleteTemplate`, `setDefaultTemplate` und `createFormat` / `updateFormat` / `deleteFormat` rufen die passende Backend-Methode auf und danach automatisch `load()`.
+
 ---
 
 ## Hilfsmodule in `shared/`
@@ -111,5 +136,5 @@ Verbindet die UI mit `gemuese-db/internal/image.Service` sowie der `@wailsio/run
 - **`format.ts`:**
   - `formatDate(iso)`: Formatiert ISO-8601-Zeitstempel auf Deutsch (z. B. `9. Dezember 2026`).
   - `formatNumber(n)`: Zahl mit deutschem Tausenderpunkt (z. B. `1.115`).
-  - `formatAttributeValue(fieldType, value)`: Attributwert für die Anzeige. Datum deutsch, Ja/Nein, Zahlen mit Komma, leere Werte als `–`.
+  - `formatAttributeValue(fieldType, value)`: Attributwert für die Anzeige. Datum deutsch, Monate als Zeiträume (`months.ts`), Ja/Nein, Zahlen mit Komma, leere Werte als `–`.
 - **`errors.ts`:** `errorMessage(err)` liest aus Wails-/JavaScript-Fehlerobjekten zuverlässig den deutschen Fehlertext des Go-Backends aus.

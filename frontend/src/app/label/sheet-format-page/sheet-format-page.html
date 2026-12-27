@@ -1,0 +1,169 @@
+<div class="mx-auto max-w-6xl">
+  <a routerLink="/etiketten" class="text-sm text-stone-500 hover:text-stone-900"
+    >&larr; Etiketten</a
+  >
+  <h1 class="mt-4 text-xl font-semibold text-stone-900">Bogenformate</h1>
+  <p class="mt-1 text-sm text-stone-500">
+    Größe und Anordnung der Etiketten auf einem A4-Blatt. Die Maße stehen meist auf der Verpackung
+    der Etikettenbögen.
+  </p>
+
+  @if (error()) {
+    <p role="alert" class="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+      {{ error() }}
+    </p>
+  }
+
+  @if (loading()) {
+    <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
+  } @else {
+    <div class="mt-6 gap-8 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)_auto] lg:items-start">
+      <!-- Left: all formats -->
+      <aside class="mb-6 rounded-lg border border-stone-200 bg-white lg:mb-0">
+        <ul class="max-h-[60vh] overflow-y-auto py-1 text-sm">
+          @for (f of formats(); track f.id) {
+            <li>
+              <button
+                type="button"
+                (click)="select(f)"
+                [attr.aria-current]="selected()?.id === f.id ? 'true' : null"
+                class="w-full px-4 py-1.5 text-left"
+                [class]="
+                  selected()?.id === f.id
+                    ? 'bg-green-50 font-medium text-green-800'
+                    : 'text-stone-700 hover:bg-stone-50'
+                "
+              >
+                {{ f.name }}
+              </button>
+            </li>
+          } @empty {
+            <li class="px-4 py-3 text-stone-400">Noch keine Bogenformate</li>
+          }
+        </ul>
+        <div class="border-t border-stone-200 p-3">
+          <button
+            type="button"
+            (click)="startNew()"
+            class="w-full rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+          >
+            Neues Format
+          </button>
+        </div>
+      </aside>
+
+      <!-- Middle: form -->
+      <form
+        (submit)="save($event)"
+        novalidate
+        class="mb-6 space-y-5 rounded-lg border border-stone-200 bg-white p-6 lg:mb-0"
+      >
+        <h2 class="text-sm font-medium text-stone-700">
+          {{ selected() ? 'Format bearbeiten' : 'Neues Format' }}
+        </h2>
+        <div>
+          <label for="format-name" class="mb-1 block text-xs font-medium text-stone-600"
+            >Name</label
+          >
+          <input
+            id="format-name"
+            type="text"
+            maxlength="100"
+            placeholder="z. B. 3 x 8 (70 x 37 mm)"
+            [value]="name()"
+            (input)="name.set($any($event.target).value)"
+            class="w-full rounded-md border border-stone-300 px-3 py-1.5 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+          />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          @for (m of measures; track m.key) {
+            <div>
+              <label
+                [for]="'format-' + m.key"
+                class="mb-1 block text-xs font-medium text-stone-600"
+                >{{ m.label }}</label
+              >
+              <input
+                [id]="'format-' + m.key"
+                type="text"
+                inputmode="decimal"
+                [value]="texts()[m.key]"
+                (input)="setMeasure(m.key, $any($event.target).value)"
+                class="w-full rounded-md border border-stone-300 px-3 py-1.5 text-sm tabular-nums focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+              />
+            </div>
+          }
+        </div>
+        <button
+          type="button"
+          (click)="swapOrientation()"
+          class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+        >
+          Hoch-/Querformat tauschen
+        </button>
+        <label class="flex w-fit cursor-pointer items-center gap-2 text-sm text-stone-700">
+          <input
+            type="checkbox"
+            [checked]="cutMarks()"
+            (change)="cutMarks.set($any($event.target).checked)"
+            class="h-4 w-4 accent-green-700"
+          />
+          Schnittlinien drucken (für normales Papier)
+        </label>
+
+        @if (gridError()) {
+          <p role="alert" class="text-sm text-red-700">{{ gridError() }}</p>
+        } @else {
+          <p class="text-sm text-stone-700 tabular-nums">
+            {{ computedGrid().columns }} x {{ computedGrid().rows }} = {{ perPage() }}
+            {{ perPage() === 1 ? 'Etikett' : 'Etiketten' }} pro Seite
+          </p>
+        }
+        @if (selected()?.templateCount; as count) {
+          <p class="text-xs text-stone-500">
+            Wird von {{ count }} {{ count === 1 ? 'Vorlage' : 'Vorlagen' }} verwendet. Änderungen
+            wirken sich auf {{ count === 1 ? 'diese' : 'alle' }} aus.
+          </p>
+        }
+
+        <div class="flex justify-between gap-2">
+          <button
+            type="submit"
+            [disabled]="saving() || !!gridError()"
+            class="rounded-md bg-green-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+          >
+            Speichern
+          </button>
+          @if (selected(); as f) {
+            <button
+              type="button"
+              (click)="confirmDelete.show()"
+              [disabled]="f.templateCount > 0"
+              [attr.title]="f.templateCount > 0 ? 'Wird noch von Vorlagen verwendet' : null"
+              class="rounded-md px-3 py-1.5 text-sm text-stone-600 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:text-stone-300 disabled:hover:bg-transparent"
+            >
+              Löschen
+            </button>
+          }
+        </div>
+      </form>
+
+      <!-- Right: the sheet -->
+      <div>
+        <h2 class="mb-2 text-xs font-medium text-stone-600">Vorschau A4</h2>
+        @if (!gridError()) {
+          <app-label-sheets [grid]="grid()" [pages]="previewPages()" />
+        } @else {
+          <p class="w-80 text-sm text-stone-400">Keine Vorschau möglich</p>
+        }
+      </div>
+    </div>
+  }
+
+  <app-confirm-dialog
+    #confirmDelete
+    title="Bogenformat löschen?"
+    [message]="'„' + (selected()?.name ?? '') + '“ wird endgültig gelöscht.'"
+    (confirmed)="delete()"
+  />
+</div>

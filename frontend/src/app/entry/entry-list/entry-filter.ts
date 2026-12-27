@@ -1,5 +1,7 @@
-import type { PlantType } from '../../schema/schema.service';
+import { nameKey } from '../../schema/known-attributes';
+import type { Attribute, PlantType } from '../../schema/schema.service';
 import { formatAttributeValue } from '../../shared/format';
+import { MONTH_NAMES, parseMonths } from '../../shared/months';
 import type { AttributeValue, Summary } from '../entry.service';
 
 /** Id of the sidebar section for the types. Attribute sections use "attr:<id>". */
@@ -65,14 +67,41 @@ export function hasSelection(s: FilterSelection): boolean {
   return s.types.size > 0 || [...s.attributes.values()].some((f) => f.keys.size > 0);
 }
 
-/** Only select and boolean columns have a small set of values worth filtering by. */
-function isFilterable(fieldType: string): boolean {
-  return fieldType === 'select' || fieldType === 'boolean';
+/**
+ * Values of a field for filtering, as key and label. The key is the option id
+ * for select, otherwise the stored value. Text that only differs in case
+ * ("Flasche", "flasche") has the same key. Every month counts as its own value,
+ * so "Februar–April" is found by each of its three months.
+ */
+function filterValues(v: AttributeValue): { key: string; label: string }[] {
+  if (String(v.fieldType) === 'months') {
+    return parseMonths(v.value).map((m) => ({ key: String(m), label: MONTH_NAMES[m - 1] }));
+  }
+  const key = v.optionId !== null ? String(v.optionId) : nameKey(v.value);
+  return [{ key, label: formatAttributeValue(v.fieldType, v.value) }];
 }
 
-/** Key of a value for filtering: the option id for select, "1"/"0" for boolean. */
-export function valueKey(v: AttributeValue): string {
-  return v.optionId !== null ? String(v.optionId) : v.value;
+/**
+ * Used values of a column in display order: select options as sent by the
+ * backend, Ja before Nein, numbers by size, dates and months by time and text by name.
+ */
+function sectionOptions(a: Attribute, used: ReadonlyMap<string, FilterOption>): FilterOption[] {
+  const fieldType = String(a.fieldType);
+  if (fieldType === 'select') {
+    return (a.options ?? []).flatMap((o) => used.get(String(o.id)) ?? []);
+  }
+  const options = [...used.values()];
+  switch (fieldType) {
+    case 'boolean':
+      return options.sort((x, y) => y.key.localeCompare(x.key));
+    case 'number':
+    case 'months':
+      return options.sort((x, y) => Number(x.key) - Number(y.key));
+    case 'date': // YYYY-MM-DD sorts by time
+      return options.sort((x, y) => x.key.localeCompare(y.key));
+    default:
+      return options.sort((x, y) => x.label.localeCompare(y.label, 'de'));
+  }
 }
 
 /** Card subtitle: the type followed by the select values, e.g. "Tomate · Rot". */
@@ -81,11 +110,14 @@ export function cardText(e: Summary): string {
   return [e.plantType.name, ...selects.map((a) => a.value)].join(' · ');
 }
 
-/** Text the fuzzy search looks at: name, number, type and all attribute values except Ja/Nein. */
+/**
+ * Text the fuzzy search looks at: name, number, type and all attribute values
+ * except Ja/Nein. Months are listed one by one, so "März" finds "Februar–April".
+ */
 export function searchText(e: Summary): string {
   const values = (e.attributes ?? [])
     .filter((a) => String(a.fieldType) !== 'boolean')
-    .map((a) => formatAttributeValue(a.fieldType, a.value));
+    .flatMap((a) => filterValues(a).map((f) => f.label));
   return [e.name, e.number, e.plantType.name, ...values].filter(Boolean).join(' ');
 }
 
@@ -103,8 +135,8 @@ export function typeSection(entries: readonly Summary[]): FilterSection {
 }
 
 /**
- * Sections for the filterable columns of the selected types, in type and column
- * order. Only values used by at least one entry are offered. With several types
+ * Sections for all columns of the selected types, in type and column order.
+ * Only values used by at least one entry are offered. With several types
  * selected, the type name is added to the title, e.g. "Farbe (Tomate)".
  */
 export function attributeSections(
@@ -114,15 +146,18 @@ export function attributeSections(
 ): FilterSection[] {
   if (selectedTypes.size === 0) return [];
 
-  // attribute id -> value key -> number of entries
-  const counts = new Map<number, Map<string, number>>();
+  // attribute id -> value key -> option with the number of entries
+  const used = new Map<number, Map<string, FilterOption>>();
   for (const e of entries) {
     if (!selectedTypes.has(e.plantType.id)) continue;
     for (const v of e.attributes ?? []) {
-      if (!isFilterable(v.fieldType)) continue;
-      const c = counts.get(v.attributeId) ?? new Map<string, number>();
-      c.set(valueKey(v), (c.get(valueKey(v)) ?? 0) + 1);
-      counts.set(v.attributeId, c);
+      const options = used.get(v.attributeId) ?? new Map<string, FilterOption>();
+      for (const { key, label } of filterValues(v)) {
+        const option = options.get(key);
+        if (option) option.count++;
+        else options.set(key, { key, label, count: 1 });
+      }
+      used.set(v.attributeId, options);
     }
   }
 
@@ -130,24 +165,13 @@ export function attributeSections(
   for (const t of types) {
     if (!selectedTypes.has(t.id)) continue;
     for (const a of t.attributes ?? []) {
-      const c = counts.get(a.id);
-      if (!c || !isFilterable(a.fieldType)) continue;
-
-      const candidates =
-        String(a.fieldType) === 'select'
-          ? (a.options ?? []).map((o) => ({ key: String(o.id), label: o.name }))
-          : [
-              { key: '1', label: 'Ja' },
-              { key: '0', label: 'Nein' },
-            ];
-      const options = candidates
-        .filter((o) => c.has(o.key))
-        .map((o) => ({ ...o, count: c.get(o.key)! }));
+      const values = used.get(a.id);
+      if (!values) continue;
 
       sections.push({
         id: `attr:${a.id}`,
         title: selectedTypes.size > 1 ? `${a.name} (${t.name})` : a.name,
-        options,
+        options: sectionOptions(a, values),
         attributeId: a.id,
         typeId: t.id,
       });
@@ -166,7 +190,7 @@ export function matchesSelection(e: Summary, s: FilterSelection): boolean {
   for (const [attributeId, f] of s.attributes) {
     if (f.keys.size === 0 || f.typeId !== e.plantType.id) continue;
     const v = (e.attributes ?? []).find((a) => a.attributeId === attributeId);
-    if (!v || !f.keys.has(valueKey(v))) return false;
+    if (!v || !filterValues(v).some((x) => f.keys.has(x.key))) return false;
   }
   return true;
 }

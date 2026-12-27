@@ -6,16 +6,19 @@
 
 ### Funktionsumfang
 
-Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Welche weiteren Felder (Spalten) ein Eintrag hat, legt seine Art fest: Arten, ihre Spalten (Auswahl, Text, Zahl, Datum, Ja/Nein) und die Auswahlwerte sind in der App frei anlegbar.
+Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Welche weiteren Felder (Spalten) ein Eintrag hat, legt seine Art fest: Arten, ihre Spalten (Auswahl, Text, Zahl, Datum, Monate, Ja/Nein) und die Auswahlwerte sind in der App frei anlegbar.
+
+Aus den Einträgen lassen sich Etiketten auf A4 drucken. Etikettenvorlagen legen fest, für welche Arten sie gelten und welche Felder sie zeigen.
 
 ## Dokumentation
 
 - [docs/architektur.md](docs/architektur.md): Grober Überblick über Gesamtaufbau und Kommunikation zwischen Frontend und Backend
 - [docs/backend/struktur.md](docs/backend/struktur.md): Go-Projektstruktur, `main.go`, `paths`, `database` und Migrationen
-- [docs/backend/fachpakete.md](docs/backend/fachpakete.md): Go-Fachpakete `schema`, `entry` und `image` mit Services und Abläufen
+- [docs/backend/fachpakete.md](docs/backend/fachpakete.md): Go-Fachpakete `schema`, `entry`, `image` und `label` mit Services und Abläufen
 - [docs/frontend/struktur-und-services.md](docs/frontend/struktur-und-services.md): Angular-Struktur, Routing, Services und `shared/`-Hilfsmodule
 - [docs/frontend/seiten-und-komponenten.md](docs/frontend/seiten-und-komponenten.md): Alle Seiten, Komponenten, Buttons, UI-Logik und Service-Verbindungen
 - [docs/datenmodell.md](docs/datenmodell.md): Tabellen, Bildablage, Speicherort
+- [docs/etiketten.md](docs/etiketten.md): Etikettenvorlagen, Bogenformate und Drucken auf A4
 - [docs/updates.md](docs/updates.md): Planung des Auto-Updaters (noch nicht umgesetzt)
 - [docs/handy-und-server.md](docs/handy-und-server.md): Planung für Handy-UI und Server-Betrieb (noch nicht umgesetzt)
 

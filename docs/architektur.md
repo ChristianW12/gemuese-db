@@ -4,12 +4,13 @@ Dieses Dokument gibt einen groben Überblick über den Gesamtaufbau der Anwendun
 
 - **Backend (Go):**
   - [backend/struktur.md](backend/struktur.md) – Ordnerstruktur, Paket-Abhängigkeiten, Startablauf in `main.go`, `paths` und `database` (Migrationen)
-  - [backend/fachpakete.md](backend/fachpakete.md) – Fachpakete `schema`, `entry` und `image` mit ihren Services, Repositories und Abläufen
+  - [backend/fachpakete.md](backend/fachpakete.md) – Fachpakete `schema`, `entry`, `image` und `label` mit ihren Services, Repositories und Abläufen
 - **Frontend (Angular):**
   - [frontend/struktur-und-services.md](frontend/struktur-und-services.md) – Ordnerstruktur, Routing, Angular-Services und Hilfsfunktionen
   - [frontend/seiten-und-komponenten.md](frontend/seiten-und-komponenten.md) – Alle Seiten, Komponenten, Buttons, UI-Logik und deren Service-Verbindungen
 - **Weitere Dokumente:**
   - [datenmodell.md](datenmodell.md) – Dynamisches Schema (Arten, Spalten, Werte), SQLite-Tabellen, Bildablage und Speicherort
+  - [etiketten.md](etiketten.md) – Etikettenvorlagen, Bogenformate und Drucken
   - [updates.md](updates.md) – Planung des Auto-Updaters
 
 ## Systemüberblick
@@ -30,7 +31,7 @@ gemuese-db/
 ## Grundprinzipien
 
 - **Klare Schichtentrennung:** Fachlogik, Validierung und Datenhaltung liegen ausschließlich im Go-Backend (`internal/`), die Darstellung im Angular-Frontend (`frontend/src/`).
-- **Aufteilung nach Fachthemen:** Sowohl im Backend als auch im Frontend sind Ordner fachlich gegliedert (`schema`, `entry`, `image`), nicht nach technischen Sammelordnern.
+- **Aufteilung nach Fachthemen:** Sowohl im Backend als auch im Frontend sind Ordner fachlich gegliedert (`schema`, `entry`, `image`, `label`), nicht nach technischen Sammelordnern.
 - **`main.go` verbindet nur:** `internal/` importiert kein Wails; nur `main.go` kennt Wails, erzeugt die Services und öffnet das Fenster.
 - **Entkoppelte Bindings im Frontend:** Komponenten greifen nie direkt auf `frontend/bindings/` zu, sondern immer über einen eigenen Angular-Service pro Fachthema.
 

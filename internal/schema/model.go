@@ -12,12 +12,13 @@ const (
 	FieldDate    FieldType = "date"    // stored as YYYY-MM-DD
 	FieldBoolean FieldType = "boolean" // stored as "1" or "0"
 	FieldSelect  FieldType = "select"  // value is one of the attribute's options
+	FieldMonths  FieldType = "months"  // stored as sorted month numbers, e.g. "2,3,4"
 )
 
 // valid reports whether t is one of the known field types.
 func (t FieldType) valid() bool {
 	switch t {
-	case FieldText, FieldNumber, FieldDate, FieldBoolean, FieldSelect:
+	case FieldText, FieldNumber, FieldDate, FieldBoolean, FieldSelect, FieldMonths:
 		return true
 	}
 	return false

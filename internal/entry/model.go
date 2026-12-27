@@ -13,8 +13,8 @@ type PlantTypeRef struct {
 }
 
 // AttributeValue is one attribute of an entry together with its value.
-// Value is the stored text for text, number (e.g. "12.5"), date (YYYY-MM-DD)
-// and boolean ("1"/"0"); for select attributes it is the option name and
+// Value is the stored text for text, number (e.g. "12.5"), date (YYYY-MM-DD),
+// boolean ("1"/"0") and months (e.g. "2,3,4"); for select attributes it is the option name and
 // OptionID is set. An empty Value means the field is not filled.
 type AttributeValue struct {
 	AttributeID int64            `json:"attributeId"`

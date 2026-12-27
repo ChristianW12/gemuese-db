@@ -470,3 +470,33 @@ func TestNumberIsStoredTrimmedAndListed(t *testing.T) {
 		t.Error("expected an error for a number exceeding max length")
 	}
 }
+
+func TestMonthsAreStoredSorted(t *testing.T) {
+	f := newFixture(t)
+	tomato := f.newType(t, "Tomate")
+	sowing := f.newAttr(t, tomato.ID, "Aussaat", schema.FieldMonths)
+	save := func(value string) (Entry, error) {
+		return f.svc.Create(f.ctx, Input{Name: "x", PlantTypeID: tomato.ID,
+			Values: []ValueInput{{AttributeID: sowing.ID, Value: value}}})
+	}
+
+	for in, want := range map[string]string{
+		"2,3,4":        "2,3,4",
+		"12, 11 ,1,11": "1,11,12", // across the turn of the year, with a duplicate
+		"":             "",
+	} {
+		e, err := save(in)
+		if err != nil {
+			t.Fatalf("%q: %v", in, err)
+		}
+		if got := e.Attributes[0].Value; got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+
+	for _, in := range []string{"0", "13", "2,,3", "Februar", "2026-02-26"} {
+		if _, err := save(in); err == nil {
+			t.Errorf("%q: expected a validation error", in)
+		}
+	}
+}

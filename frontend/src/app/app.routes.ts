@@ -1,4 +1,8 @@
 import { Routes } from '@angular/router';
+import type { TemplateBuilder } from './label/template-builder/template-builder';
+
+/** Asks before unsaved changes of a label template are lost. */
+const confirmLeave = (page: TemplateBuilder) => page.canLeave();
 
 // Pages are loaded lazily, so the app only loads the code of the page being shown.
 export const routes: Routes = [
@@ -28,6 +32,37 @@ export const routes: Routes = [
     path: 'schema',
     title: 'Arten & Schema',
     loadComponent: () => import('./schema/schema-page/schema-page').then((m) => m.SchemaPage),
+  },
+  {
+    path: 'etiketten',
+    title: 'Etiketten',
+    loadComponent: () => import('./label/template-list/template-list').then((m) => m.TemplateList),
+  },
+  {
+    // The fixed paths must come before ":id".
+    path: 'etiketten/formate',
+    title: 'Bogenformate',
+    loadComponent: () =>
+      import('./label/sheet-format-page/sheet-format-page').then((m) => m.SheetFormatPage),
+  },
+  {
+    path: 'etiketten/drucken',
+    title: 'Etiketten drucken',
+    loadComponent: () => import('./label/label-print/label-print').then((m) => m.LabelPrint),
+  },
+  {
+    path: 'etiketten/neu',
+    title: 'Neue Vorlage',
+    canDeactivate: [confirmLeave],
+    loadComponent: () =>
+      import('./label/template-builder/template-builder').then((m) => m.TemplateBuilder),
+  },
+  {
+    path: 'etiketten/:id',
+    title: 'Vorlage bearbeiten',
+    canDeactivate: [confirmLeave],
+    loadComponent: () =>
+      import('./label/template-builder/template-builder').then((m) => m.TemplateBuilder),
   },
   // The former page "Einträge verwalten" was replaced by "Arten & Schema".
   { path: 'verwalten', redirectTo: 'schema' },

@@ -20,6 +20,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Update herunterladen** | Button (links vor den Nav-Links) | Erscheint nur, wenn beim Start ein neueres Release gefunden wurde (`UpdateService.info().available`). Der Tooltip nennt die neue und die aktuelle Version. Ein Klick ruft `UpdateService.install()` auf: Der Button zeigt „Wird heruntergeladen ...“, danach „Update installiert. Es ist beim nächsten Start der App aktiv.“ Die laufende App wird nicht neu gestartet. Bei einem Fehler steht die Meldung (z. B. falsche Prüfsumme) rot daneben und der Button bleibt für einen neuen Versuch. Ohne Internet oder bei lokalen `dev`-Builds erscheint nichts. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
 | **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
+| **Etiketten** | Nav-Link (`routerLink="/etiketten"`) | Öffnet die Etikettenvorlagen; auch auf den Unterseiten grün hervorgehoben. |
 | **Neuer Eintrag** | Primär-Button (`routerLink="/eintraege/neu"`) | Öffnet direkt das leere Eintragsformular. |
 
 ---
@@ -38,8 +39,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### Funktionsweise & interne Logik
 - Beim Öffnen (`ngOnInit`) lädt die Komponente parallel `EntryService.list()` (→ Go `entry.Service.List`) und `SchemaService.load()`. Die Einträge landen im Signal `all`, das Schema liefert Reihenfolge und Namen der Spalten für die Filterabschnitte. Währenddessen steht `loading` auf `true`.
-- **Zweistufiger Filter:** Die Seitenleiste zeigt zuerst nur den Abschnitt **„Art“** mit allen verwendeten Arten (`typeSection`). Darunter steht der Hinweis „Art wählen, um nach deren Eigenschaften zu filtern“. Sobald Arten gewählt sind, erscheinen darunter deren filterbare Spalten (`attributeSections`): nur Spalten vom Typ Auswahl oder Ja/Nein, nur tatsächlich vergebene Werte, in der Spaltenreihenfolge der Art. Sind mehrere Arten gewählt, trägt der Titel die Art in Klammern, z. B. „Farbe (Tomate)“.
-- **Zustand:** Das Signal `selection` enthält die gewählten Art-IDs und je Spalte die gewählten Werte (Auswahl-ID bzw. `"1"`/`"0"` für Ja/Nein) samt der Art, zu der die Spalte gehört.
+- **Zweistufiger Filter:** Die Seitenleiste zeigt zuerst nur den Abschnitt **„Art“** mit allen verwendeten Arten (`typeSection`). Darunter steht der Hinweis „Art wählen, um nach deren Eigenschaften zu filtern“. Sobald Arten gewählt sind, erscheinen darunter deren Spalten aller Feldtypen (`attributeSections`), in der Spaltenreihenfolge der Art und nur mit tatsächlich vergebenen Werten. Eine Spalte ohne Werte erscheint nicht. Zahlen sind nach Größe, Datumsangaben zeitlich und Texte alphabetisch sortiert; Texte, die sich nur in Groß-/Kleinschreibung unterscheiden, zählen als ein Wert. Bei Monate-Spalten ist jeder Monat ein eigener Wert: „März“ findet auch Einträge mit `Februar–April`. Sind mehrere Arten gewählt, trägt der Titel die Art in Klammern, z. B. „Farbe (Tomate)“.
+- **Zustand:** Das Signal `selection` enthält die gewählten Art-IDs und je Spalte die gewählten Werte (Auswahl-ID, sonst der gespeicherte Wert, Text in Kleinschreibung, siehe `filterValues`; bei Monaten die Monatszahl) samt der Art, zu der die Spalte gehört.
 - **Verknüpfung:** Arten untereinander ODER. Ein Spaltenfilter gilt nur für Einträge seiner eigenen Art. Werte derselben Spalte sind ODER-verknüpft, verschiedene Spalten UND. Beispiel: Tomate und Paprika gewählt, „Farbe (Tomate): Rot“ zeigt alle roten Tomaten und alle Paprika (`matchesSelection`).
 - Wird eine Art abgewählt, entfallen auch ihre Spaltenfilter (`toggleType`), damit kein unsichtbarer Filter aktiv bleibt.
 - Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Nummer, Art und allen Attributwerten außer Ja/Nein** (`searchText`). Alles läuft im Frontend, das Backend ist nicht beteiligt.
@@ -68,12 +69,12 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 - **Routen:** `#/eintraege/neu` (Anlegen) und `#/eintraege/:id/bearbeiten` (Bearbeiten)
 - **Dateien:** `entry/entry-form/entry-form.ts`, `entry-form.html`, `attribute-values.ts`
-- **Eingebundene Kind-Komponenten:** `Combobox` (Art und je Auswahl-Spalte eine), `ImageDropZone`
+- **Eingebundene Kind-Komponenten:** `Combobox` (Art und je Auswahl-Spalte eine), `SuggestInput` (je Text- und Zahl-Spalte), `ImageDropZone`
 - **Verbundene Services:** `EntryService`, `SchemaService`, `ImageService`, Angular `Router`
 
 ### Funktionsweise & interne Logik
 - **Modus-Erkennung:** Über das Routen-Input-Signal `id` erkennt `isEdit = computed(() => id() !== undefined)`, ob ein neuer Eintrag angelegt oder ein bestehender bearbeitet wird.
-- **Initialisierung (`ngOnInit`):** Lädt zuerst über `SchemaService.load()` alle Arten mit ihren Spalten. Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt Name, Nummer, Beschreibung, Art, Verfügbarkeit und Attributwerte (`valuesFromEntry`) und setzt `coverId` auf das Bild mit `isCover === true`.
+- **Initialisierung (`ngOnInit`):** Lädt zuerst über `SchemaService.load()` alle Arten mit ihren Spalten und über `EntryService.list()` die bereits gespeicherten Werte für die Vorschläge (`valueSuggestions`). Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt Name, Nummer, Beschreibung, Art, Verfügbarkeit und Attributwerte (`valuesFromEntry`) und setzt `coverId` auf das Bild mit `isCover === true`.
 - **Dynamische Felder:** Das berechnete Signal `attributes` liefert die Spalten der gewählten Art in ihrer Reihenfolge. Die Werte stehen im Signal `values`: Auswahl-Spalten als gewählter Wert, alle anderen als Text. Beim Speichern macht `toValueInputs` daraus die `ValueInput`-Liste fürs Backend. Leere Felder werden weggelassen, Zahlen und Datumsangaben prüft und normalisiert das Backend.
 - **Art-Wechsel:** Hatte der gespeicherte Eintrag schon Attributwerte und wählt der Nutzer eine andere Art, erscheint der Hinweis „Beim Wechsel der Art werden die bisherigen Attributwerte von „…“ beim Speichern entfernt.“ (`typeChangeWarning`). Zurück zur ursprünglichen Art blendet den Hinweis wieder aus.
 - **Verwaltung ungespeicherter Bilder (`unsavedImageIds`):**
@@ -89,9 +90,10 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Combobox „Obst-/Gemüse-Art“** | Pflichtfeld. Durchsucht alle Arten. „… neu anlegen“ ruft `createType(name)` → `SchemaService.createType(...)` auf und wählt die neue Art direkt aus. Wird ohne Art gespeichert, erscheint „Bitte eine Art wählen.“ |
 | **Checkbox „Verfügbar“** | Unter der Art. Neue Einträge starten als verfügbar. Der Wert gehört zum `Input` (`available`). |
 | **Abschnitt „Eigenschaften (‹Art›)“** | Erscheint, sobald eine Art gewählt ist, mit einem Feld je Spalte. Hat die Art noch keine Spalten, steht dort ein Link auf „Arten & Schema“, der direkt diese Art öffnet (`#/schema?art=<id>`), mit dem Hinweis, dass ungespeicherte Eingaben dabei verloren gehen. |
-| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. |
+| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. Zusätzlich erscheinen die Werte gleichnamiger Auswahl-Spalten anderer Arten (`selectItems`). Wird so ein Wert gewählt, legt `chooseOption` ihn in dieser Spalte an. |
 | ↳ **Ja/Nein-Spalte** | Auswahlfeld mit drei Zuständen „–“, „Ja“, „Nein“, damit „Nein“ von „nicht ausgefüllt“ unterscheidbar bleibt. |
-| ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. |
+| ↳ **Monate-Spalte** | Zwölf Kästchen von Jan bis Dez (`MonthPicker`), beliebig viele wählbar. Darunter steht die Auswahl als Text, z. B. `Februar–April`, `November–Januar` oder `März–April, September`. |
+| ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. Text- und Zahl-Felder schlagen beim Tippen Werte vor, die in gleichnamigen Spalten desselben Feldtyps schon gespeichert sind (alle Arten). Freie Eingaben bleiben möglich. |
 | **Textbereich „Beschreibung“** | Optionaler Freitext für Notizen zum Eintrag, in einem eigenen Abschnitt. |
 | **Drop-Zone (`<app-image-drop-zone>`)** | Nimmt gedroppte oder per Dialog gewählte Dateipfade entgegen und übergibt sie an `importFiles(paths)` → `ImageService.import(paths)`. Ist noch kein Cover gesetzt, wird das erste Bild automatisch zum Cover (`coverId`). Fehlerhafte Dateien (z. B. falsches Format, > 25 MB) werden in einer roten Box aufgelistet, gültige Dateien trotzdem übernommen. |
 | **Button „Als Cover“** (unter Vorschaubild) | Erscheint bei allen Bildern außer dem aktuellen Cover. Setzt `coverId` auf dieses Bild (das aktive Cover erhält einen grünen Rahmen und die Beschriftung **Cover**). |
@@ -110,13 +112,14 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### Funktionsweise & interne Logik
 - Lädt beim Start den Eintrag über `EntryService.get(Number(id()))`.
-- **Eigenschaften:** Die Liste rechts zeigt zuerst die festen Felder **Art**, **Nummer** (oder „–“, wenn leer) und **Verfügbarkeit** (Haken bzw. Kreuz mit „Ja“ / „Nein“) und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen und Datum werden deutsch formatiert (`formatAttributeValue`).
+- **Eigenschaften:** Die Liste rechts zeigt zuerst die festen Felder **Art**, **Nummer** (oder „–“, wenn leer) und **Verfügbarkeit** (Haken bzw. Kreuz mit „Ja“ / „Nein“) und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen, Datum und Monate werden deutsch formatiert (`formatAttributeValue`).
 - **Bildauswahl (`selectedImage`):** Das Backend liefert das Cover-Foto an erster Position von `e.images`. Solange `selectedImageId` noch `null` ist, zeigt `selectedImage` automatisch `imgs[0]` (das Cover) groß an; klickt der Nutzer auf ein Thumbnail, wechselt `selectedImageId` auf dessen ID.
 
 ### Bedienelemente
 | Element | Aktion & Verhalten |
 |---|---|
 | **Link „← Alle Einträge“** | Navigiert zurück zur Kartenübersicht `#/eintraege`. |
+| **Button „Etikett drucken“** | Navigiert zu `#/etiketten/drucken?eintrag=<id>`. |
 | **Button „Bearbeiten“** | Navigiert zu `#/eintraege/:id/bearbeiten`. |
 | **Button „Löschen“** | Ruft `confirmDelete.show()` auf und öffnet den modalen `ConfirmDialog`. Erst wenn dort bestätigt wird (`(confirmed)="delete()"`), ruft die Komponente `EntryService.delete(id)` auf und navigiert nach `#/eintraege`. |
 | **Thumbnail-Buttons** (unter dem Hauptbild) | Werden nur eingeblendet, wenn der Eintrag mehr als 1 Bild besitzt. Ein Klick setzt `selectedImageId` und hebt das aktive Vorschaubild mit grünem Rahmen hervor. |
@@ -126,8 +129,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 ## 5. Seite „Arten & Schema“ (`SchemaPage`)
 
 - **Route:** `#/schema` (`#/verwalten` leitet hierher weiter)
-- **Dateien:** `schema/schema-page/schema-page.ts`, `schema-page.html`, `schema/schema-messages.ts`
-- **Eingebundene Kind-Komponenten:** `ConfirmDialog` (ein gemeinsamer Dialog für alle Löschabfragen)
+- **Dateien:** `schema/schema-page/schema-page.ts`, `schema-page.html`, `schema/schema-messages.ts`, `schema/known-attributes.ts`
+- **Eingebundene Kind-Komponenten:** `ConfirmDialog` (ein gemeinsamer Dialog für alle Löschabfragen), `SuggestInput`
 - **Verbundene Services:** `SchemaService` (`types`-Signal und alle Änderungsmethoden)
 - **Zweck:** Generator für das dynamische Schema. Hier wird festgelegt, welche Obst-/Gemüse-Arten es gibt und welche Spalten (Attribute) die Einträge jeder Art haben.
 
@@ -152,12 +155,72 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Button „Umbenennen“** (Spalte) | Inline-Umbenennen wie bei der Art (`renameAttribute`). Der Feldtyp lässt sich nicht nachträglich ändern. |
 | **Button „Löschen“** (Spalte) | Öffnet die Rückfrage mit einem Text je nach Füllstand (`attributeDeleteText`): bei ausgefüllten Werten „Diese Spalte ist bei 480 von 612 „Tomate“-Einträgen ausgefüllt. Beim Löschen gehen diese gespeicherten Werte unwiderruflich verloren.“, bei leerer Spalte nur „Die Spalte wird aus „Tomate“ entfernt.“ Nach Bestätigung `deleteAttribute`. |
 | **Auswahlwerte: Zeile** | Name und Zahl der Einträge, die den Wert nutzen. **Umbenennen** und **Löschen** erscheinen bei Hover oder Tastaturfokus. Löschen ist nur aktiv, wenn der Wert nicht verwendet wird. |
-| **Auswahlwerte: Feld „Auswahlwert hinzufügen“** | Ruft `createOption(attributeId, name)` auf und leert das Feld. |
-| **Formular „Spalte hinzufügen“** | Spaltenname und Feldtyp (Auswahl, Text, Zahl, Datum, Ja/Nein; Standard: Auswahl). Ruft `createAttribute` auf. Eine neue Auswahl-Spalte klappt sofort auf, damit Werte angelegt werden können. Darunter der Hinweis, dass neue Spalten bei bestehenden Einträgen zunächst leer sind. |
+| **Auswahlwerte: Feld „Auswahlwert hinzufügen“** | Ruft `createOption(attributeId, name)` auf und leert das Feld. Schlägt Werte gleichnamiger Auswahl-Spalten anderer Arten vor. Gibt es den Wert in dieser Spalte schon, erscheint ein Hinweis und der Button ist gesperrt. |
+| **Formular „Spalte hinzufügen“** | Spaltenname und Feldtyp (Auswahl, Text, Zahl, Datum, Monate, Ja/Nein; Standard: Auswahl). Ruft `createAttribute` auf. Das Namensfeld schlägt Spalten anderer Arten samt Feldtyp und Arten vor; ein gewählter Vorschlag setzt auch den Feldtyp. Hat die Art die Spalte schon, erscheint ein Hinweis und der Button ist gesperrt. Kennt nur eine andere Art den Namen, nennt ein Hinweis Feldtyp und Arten (auch bei abweichendem Feldtyp), und die vorhandene Schreibweise wird übernommen. Eine neue Auswahl-Spalte klappt sofort auf, damit Werte angelegt werden können. Darunter der Hinweis, dass neue Spalten bei bestehenden Einträgen zunächst leer sind. |
 
 ---
 
-## 6. Gemeinsame UI-Komponenten
+## 6. Etiketten
+
+Regeln und Entscheidungen stehen in [../etiketten.md](../etiketten.md).
+
+### Seite „Etiketten“ (`TemplateList`, `#/etiketten`)
+
+Liste aller Vorlagen mit Geltungsbereich („Alle Arten“, Namen der Arten oder „Keiner Art zugeordnet“), Bogenformat und den Arten, für die sie Standard ist.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Bogenformate**, **Etiketten drucken**, **Neue Vorlage** | Navigieren zu den Unterseiten. |
+| **Drucken** (Zeile) | Öffnet die Druckseite mit dieser Vorlage (`?vorlage=<id>`). |
+| **Bearbeiten** | Öffnet den Builder. |
+| **Duplizieren** | `LabelService.duplicateTemplate(id)`, die Kopie erscheint sofort in der Liste. |
+| **Löschen** | Rückfrage über `ConfirmDialog`, danach `deleteTemplate(id)`. |
+
+### Seite „Bogenformate“ (`SheetFormatPage`, `#/etiketten/formate`)
+
+Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder, Abstände, Schnittlinien), rechts die A4-Vorschau. **„Hoch-/Querformat tauschen“** vertauscht Breite und Höhe. Unter dem Formular steht das berechnete Raster (z. B. `3 x 6 = 18 Etiketten pro Seite`). Neue Formate starten mit 60 x 40 mm, 10 mm Rand rundum und Schnittlinien. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange kein Etikett auf A4 passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt.
+
+### Builder (`TemplateBuilder`, `#/etiketten/neu` und `#/etiketten/:id`)
+
+- **Verbundene Services:** `LabelService`, `SchemaService`, `EntryService` (Beispiel-Eintrag), Angular `Router`
+
+| Element | Aktion & Logik |
+|---|---|
+| **Name, Bogenformat, Innenabstand** | Grunddaten der Vorlage. |
+| **Gilt für** | „Alle Arten“ oder „Ausgewählte Arten“ mit Checkbox je Art. Jede Änderung ruft `syncFieldLinks` auf: Verknüpfungen zu abgewählten Arten entfallen, gleichnamige Spalten neuer Arten kommen dazu. |
+| **Als Standard beim Drucken vorauswählen** | Checkbox je Art im Geltungsbereich. Hat eine Art schon eine andere Standardvorlage, steht deren Name dabei. |
+| **Cover-Bild** | Position (kein Bild, links, rechts, über dem Text), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Mit Cover zusätzlich „Kleine Bilder darunter“ (Keine, 1 bis 5) und „Größe klein (mm)“ (4 bis 30 mm). Ein Hinweis erscheint, wenn Cover oder kleine Bilder verkleinert werden (`imageLayout`). |
+| **Felder hinzufügen** | Buttons für feste Felder, freien Text und Spalten. Bereits verwendete Felder verschwinden aus der Auswahl. |
+| **Schalter „Nur Felder, die alle gewählten Arten haben“** | Blendet Spalten aus, die nicht jede gewählte Art hat, und nennt deren Zahl. |
+| **Feldliste** | Reihenfolge (↑ / ↓), Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
+| **Schalter „Ausblenden, wenn nicht vorhanden“** | Je Feld, nur bei Nummer, Beschreibung und Spalten. An: Die folgenden Felder rücken nach. Aus: Die Zeile zeigt „–“. |
+| **Vorschau** | Vergrößertes Etikett und der ganze Bogen. Der Beispiel-Eintrag wird per Fuzzy-Suche gewählt (`Combobox` ohne Neuanlage). Ohne passenden Eintrag erscheinen Beispielwerte. Ist zu wenig Höhe frei, steht darunter eine Warnung. |
+| **Speichern** | Legt die Vorlage an oder ändert sie, schreibt die geänderten Standard-Zuordnungen und kehrt zur Liste zurück. |
+| **Verlassen mit Änderungen** | `canLeave()` öffnet die Rückfrage „Änderungen verwerfen?“. |
+
+### Seite „Etiketten drucken“ (`LabelPrint`, `#/etiketten/drucken`)
+
+- **Verbundene Services:** `LabelPrintState` (Auswahl mit `key` und `templateId` je Zeile sowie `preferredTemplateId`), `LabelService`, `SchemaService`, `EntryService`
+- **Query-Parameter:** `eintrag` (eine oder kommagetrennte IDs), `vorlage`, `anzahl`, `start`. `?eintrag=` startet immer eine neue Auswahl und setzt Startposition sowie bevorzugte Vorlage zurück. `?vorlage=` ohne `eintrag` wirkt wie „Vorlage für alle setzen“. Nach dem Übernehmen werden die Parameter per `replaceUrl` aus der Adresse entfernt.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Suchfeld** | Fuzzy-Suche über alle Einträge (bereits gewählte bleiben auswählbar), höchstens 20 Treffer. Erneutes Hinzufügen mit derselben Vorlage erhöht die Anzahl (max. 500), sonst entsteht eine weitere Zeile. |
+| **Anzahl** | 1 bis 500 je Zeile. „Anzahl für alle setzen“ übernimmt einen Wert für alle. |
+| **Vorlage je Zeile** | Bietet nur passende Vorlagen (Standard: bevorzugte, sonst Standardvorlage der Art, sonst erste passende). Ohne passende Vorlage steht dort „Keine passende Vorlage“ und der Eintrag wird nicht gedruckt. |
+| **Vorlage für alle setzen** | Ändert alle passenden Zeilen und merkt sich die Vorlage für neu hinzugefügte Einträge. Nicht passende behalten ihre, ein Hinweis nennt deren Zahl. |
+| **Startposition** | Gilt nur für die erste Gruppe (erste Vorlage). Klick auf die kleine Bogenansicht oder Zahlenfeld. Positionen davor bleiben leer. |
+| **Zusammenfassung & Gruppen** | Einträge werden nach Vorlage in der Reihenfolge ihres ersten Vorkommens gruppiert; ab der zweiten Gruppe trennt `print:break-before-page`. Verschiedene Bogenformate lösen einen Hinweis aus. |
+| **Kleine Bilder je Zeile** | Nur bei Vorlagen mit Cover und `smallCount > 0`. Button „Kleine Bilder: X von Y“ klappt Vorschaubilder der weiteren Bilder (ohne Cover) auf. Auswahl in Klickreihenfolge, Sperre bei Höchstzahl, „Automatisch“ stellt die Vorauswahl wieder her. Die Auswahl bleibt bis zum Schließen der App erhalten. |
+| **Drucken** | Wartet nur auf Bilder innerhalb von `app-label-sheets` (Vorschaubilder der Auswahl blockieren den Druck nicht) und ruft dann `window.print()` auf. Höchstens 2.000 Etiketten über alle Gruppen. |
+
+### `LabelView` und `LabelSheets`
+
+`LabelView` zeigt ein Etikett mit Text und Cover-Bild in echter Größe (`mm`), `LabelSheets` verteilt Etiketten auf A4-Bögen und zeichnet Schnittlinien. Beide dienen als Vorschau und als Druckausgabe. Beim Drucken gelten eigene Regeln (`@media print`): keine Verkleinerung, keine Umrisse, ein Bogen pro Seite. Bedienelemente und Kopfleiste sind mit `print:hidden` ausgeblendet. Elemente um die Bögen dürfen im Druck weder `flex` noch `grid` sein, sonst funktionieren die Seitenumbrüche nicht. `@page` steht in `styles.css`.
+
+---
+
+## 7. Gemeinsame UI-Komponenten
 
 ### `ImageDropZone` (`image/image-drop-zone/image-drop-zone.ts`)
 - **Verbundene Services:** `ImageService` (`onFilesDropped`, `pickFiles`)
@@ -170,7 +233,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### `Combobox` (`shared/combobox/combobox.ts` & `combobox.html`)
 - **Verbundene Module:** `fuzzyFilter` und `normalize` aus `shared/fuzzy.ts`
-- **Inputs / Model / Outputs:** `label`, `items`, `placeholder`, `[(value)]` (Two-Way-Model), `(create)` (Output für Neuanlage)
+- **Inputs / Model / Outputs:** `label`, `items`, `placeholder`, `allowCreate` (Standard: `true`; bei `false` reines Suchfeld ohne „neu anlegen“, mit „Keine Treffer“ und markiertem Text beim Fokus), `[(value)]` (Two-Way-Model), `(create)` (Output für Neuanlage)
 - **Elemente & Interaktionslogik:**
   - **Textfeld:** Öffnet bei Fokus oder Tipp-Eingabe die Vorschlagsliste (`open`) und zeigt maximal 8 Fuzzy-Treffer (`MAX_OPTIONS = 8`).
   - **Tastatursteuerung:** `ArrowDown` / `ArrowUp` bewegen die Markierung (`activeIndex`) zyklisch durch alle Treffer inkl. „neu anlegen“; `Enter` wählt den markierten Punkt (mit `preventDefault()`, damit nicht versehentlich das umgebende Eintragsformular abgeschickt wird); `Escape` schließt die Liste.
@@ -179,8 +242,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
   - **Verhalten beim Verlassen (`onBlur`):** Ist das Feld leer, wird die Auswahl gelöscht; stimmt der getippte Text exakt mit einem vorhandenen Eintrag überein, wird dieser übernommen; andernfalls springt der Feldtext auf den zuvor gewählten Wert zurück, damit kein halb getippter, ungültiger Text stehen bleibt.
 
 ### `ConfirmDialog` (`shared/confirm-dialog/confirm-dialog.ts`)
-- **Verwendet in:** `EntryDetail` und `SchemaPage`
-- **Inputs / Outputs:** `title`, `message`, `confirmLabel` (Standard: `'Löschen'`), `(confirmed)`
+- **Verwendet in:** `EntryDetail`, `SchemaPage`, `TemplateList`, `TemplateBuilder` und `SheetFormatPage`
+- **Inputs / Outputs:** `title`, `message`, `confirmLabel` (Standard: `'Löschen'`), `(confirmed)`, `(closed)` (nach jedem Schließen, auch per `Escape`)
 - **Funktionsweise:** Kapselt ein natives HTML-`<dialog>`-Element (`showModal()`).
   - **Button „Abbrechen“** (oder `Escape`-Taste): Schließt den Dialog ohne Aktion.
   - **Roter Bestätigungs-Button (`confirmLabel`):** Schließt den Dialog und löst `(confirmed)` aus, woraufhin die Elternkomponente das eigentliche Löschen anstößt (`EntryService` bzw. `SchemaService`).

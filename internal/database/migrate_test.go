@@ -17,7 +17,7 @@ func TestMigrateCreatesTables(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"plant_types", "attribute_definitions", "attribute_options", "entry_attribute_values", "entries", "images"} {
+	for _, table := range []string{"plant_types", "attribute_definitions", "attribute_options", "entry_attribute_values", "entries", "images", "sheet_formats", "label_templates", "label_template_types", "label_template_fields", "label_field_attributes"} {
 		var name string
 		err := db.QueryRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&name)
 		if err != nil {
@@ -386,5 +386,415 @@ VALUES (1, 'Ochsenherz', '', 1, 1, 't', 't')`)
 	mustExec(t, db, "UPDATE entries SET number = 'T-01' WHERE id = 1")
 	if err := db.QueryRow("SELECT number FROM entries WHERE id = 1").Scan(&number); err != nil || number != "T-01" {
 		t.Fatalf("updated entry: got number %q (%v), want T-01", number, err)
+	}
+}
+
+// seedVersion6 fills a database in the state of migration 006 with two types,
+// their columns, an entry with a value and an image.
+func seedVersion6(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, `
+INSERT INTO plant_types (id, name) VALUES (1, 'Tomate'), (2, 'Kartoffel');
+INSERT INTO attribute_definitions (id, plant_type_id, name, field_type, sort_order) VALUES
+  (10, 1, 'Farbe', 'select', 1), (20, 2, 'Farbe', 'text', 1);
+INSERT INTO attribute_options (id, attribute_id, name) VALUES (100, 10, 'Rot');
+INSERT INTO entries (id, name, number, description, plant_type_id, available, created_at, updated_at)
+VALUES (1, 'Ochsenherz', 'T-01', 'groß', 1, 0, 't1', 't2');
+INSERT INTO entry_attribute_values (id, entry_id, attribute_id, value, option_id) VALUES (1, 1, 10, '', 100);
+INSERT INTO images (id, entry_id, path, is_cover, updated_at) VALUES (1, 1, 'a.jpg', 1, 't');`)
+}
+
+// Migration 007 adds the label tables and must not touch existing data.
+func TestMigrate007KeepsAllData(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+
+	snapshots := []string{
+		`SELECT id || '|' || name FROM plant_types ORDER BY id`,
+		`SELECT id || '|' || plant_type_id || '|' || name || '|' || field_type || '|' || sort_order FROM attribute_definitions ORDER BY id`,
+		`SELECT id || '|' || attribute_id || '|' || name FROM attribute_options ORDER BY id`,
+		`SELECT id || '|' || name || '|' || number || '|' || description || '|' || plant_type_id || '|' || available || '|' || created_at || '|' || updated_at FROM entries ORDER BY id`,
+		`SELECT id || '|' || entry_id || '|' || attribute_id || '|' || value || '|' || option_id FROM entry_attribute_values ORDER BY id`,
+		`SELECT id || '|' || entry_id || '|' || path || '|' || is_cover FROM images ORDER BY id`,
+	}
+	before := make([][]string, len(snapshots))
+	for i, q := range snapshots {
+		if before[i] = queryStrings(t, db, q); len(before[i]) == 0 {
+			t.Fatalf("no seed data for %s", q)
+		}
+	}
+
+	if err := migrateTo(ctx, db, "", 7); err != nil {
+		t.Fatalf("migrate to 007: %v", err)
+	}
+
+	for i, q := range snapshots {
+		if after := queryStrings(t, db, q); !reflect.DeepEqual(after, before[i]) {
+			t.Errorf("%s:\n got %v\nwant %v", q, after, before[i])
+		}
+	}
+
+	// The starting formats exist and no type has a default template yet.
+	got := queryStrings(t, db, `SELECT name || '|' || columns || 'x' || rows || '|' || cut_marks FROM sheet_formats ORDER BY id`)
+	want := []string{
+		"3 x 8 (70 x 37 mm)|3x8|0",
+		"3 x 7 (63,5 x 38,1 mm)|3x7|0",
+		"Zum Ausschneiden 2 x 5 (90 x 50 mm)|2x5|1",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sheet formats:\n got %v\nwant %v", got, want)
+	}
+	if n := queryStrings(t, db, `SELECT id FROM plant_types WHERE default_label_template_id IS NOT NULL`); len(n) != 0 {
+		t.Errorf("types with a default template: %v", n)
+	}
+
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+	if res := queryStrings(t, db, "PRAGMA integrity_check"); len(res) != 1 || res[0] != "ok" {
+		t.Errorf("integrity check: %v", res)
+	}
+}
+
+func TestMigrate007Constraints(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 7); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, created_at, updated_at) VALUES (1, 'Klein', 1, 0, 't', 't');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1), (1, 2);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10), (2, 20);
+UPDATE plant_types SET default_label_template_id = 1;`)
+
+	// CHECK, UNIQUE and RESTRICT reject invalid changes.
+	for _, q := range []string{
+		`UPDATE sheet_formats SET label_width_mm = 0 WHERE id = 1`,
+		`UPDATE sheet_formats SET rows = 0 WHERE id = 1`,
+		`UPDATE sheet_formats SET margin_top_mm = -1 WHERE id = 1`,
+		`UPDATE sheet_formats SET cut_marks = 2 WHERE id = 1`,
+		`UPDATE sheet_formats SET name = '3 X 8 (70 X 37 MM)' WHERE id = 2`,
+		`UPDATE label_templates SET padding_mm = -1`,
+		`UPDATE label_templates SET applies_to_all = 2`,
+		`UPDATE label_template_fields SET kind = 'image' WHERE id = 1`,
+		`UPDATE label_template_fields SET font_size_pt = 3 WHERE id = 1`,
+		`UPDATE label_template_fields SET align = 'justify' WHERE id = 1`,
+		`UPDATE label_template_fields SET max_lines = 21 WHERE id = 1`,
+		`UPDATE plant_types SET default_label_template_id = 99 WHERE id = 1`,
+		`DELETE FROM sheet_formats WHERE id = 1`, // used by the template
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+
+	// Deleting a column removes only its link; the field and the other link stay.
+	mustExec(t, db, `DELETE FROM attribute_definitions WHERE id = 10`)
+	if got := queryStrings(t, db, `SELECT attribute_id FROM label_field_attributes`); !reflect.DeepEqual(got, []string{"20"}) {
+		t.Errorf("links after deleting a column: %v", got)
+	}
+
+	// Deleting a type removes its assignment, but not the template.
+	mustExec(t, db, `DELETE FROM plant_types WHERE id = 2`)
+	if got := queryStrings(t, db, `SELECT plant_type_id FROM label_template_types`); !reflect.DeepEqual(got, []string{"1"}) {
+		t.Errorf("assigned types after deleting a type: %v", got)
+	}
+	if got := queryStrings(t, db, `SELECT applies_to_all FROM label_templates`); !reflect.DeepEqual(got, []string{"0"}) {
+		t.Errorf("template after deleting a type: %v", got)
+	}
+
+	// Deleting the template removes its rows and clears the default of the type.
+	mustExec(t, db, `DELETE FROM label_templates WHERE id = 1`)
+	for _, table := range []string{"label_template_types", "label_template_fields", "label_field_attributes"} {
+		if got := queryStrings(t, db, "SELECT rowid FROM "+table); len(got) != 0 {
+			t.Errorf("%s still has %d rows", table, len(got))
+		}
+	}
+	if got := queryStrings(t, db, `SELECT id FROM plant_types WHERE default_label_template_id IS NULL`); !reflect.DeepEqual(got, []string{"1"}) {
+		t.Errorf("types without default: %v", got)
+	}
+	mustExec(t, db, `DELETE FROM sheet_formats WHERE id = 1`) // no longer used
+}
+
+// Migration 008 adds the cover image; existing templates stay without one.
+func TestMigrate008AddsLabelImage(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 7); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, padding_mm, created_at, updated_at) VALUES (1, 'Klein', 1, 0, 3, 't1', 't2');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10);
+UPDATE plant_types SET default_label_template_id = 1 WHERE id = 1;`)
+
+	if err := migrateTo(ctx, db, "", 8); err != nil {
+		t.Fatalf("migrate to 008: %v", err)
+	}
+
+	got := queryStrings(t, db, `
+SELECT name || '|' || sheet_format_id || '|' || applies_to_all || '|' || padding_mm || '|' || created_at || '|' || updated_at
+       || '|' || image_position || '|' || image_size_mm || '|' || image_hide_if_missing
+FROM label_templates`)
+	if want := []string{"Klein|1|0|3.0|t1|t2|none|20.0|1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("template:\n got %v\nwant %v", got, want)
+	}
+	for _, q := range []string{
+		"SELECT rowid FROM label_template_types",
+		"SELECT rowid FROM label_field_attributes",
+		"SELECT id FROM plant_types WHERE default_label_template_id = 1",
+	} {
+		if rows := queryStrings(t, db, q); len(rows) != 1 {
+			t.Errorf("%s: got %d rows, want 1", q, len(rows))
+		}
+	}
+
+	for _, q := range []string{
+		`UPDATE label_templates SET image_position = 'top'`,
+		`UPDATE label_templates SET image_size_mm = 4`,
+		`UPDATE label_templates SET image_size_mm = 201`,
+		`UPDATE label_templates SET image_hide_if_missing = 2`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+}
+
+// Migration 009 replaces columns and rows with right/bottom margins and allows image_position = 'top'.
+func TestMigrate009LabelFlow(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 8); err != nil {
+		t.Fatal(err)
+	}
+
+	// Custom format with fewer columns than would fit on the page (2 x 4 of 60 x 40 mm).
+	mustExec(t, db, `
+INSERT INTO sheet_formats (id, name, label_width_mm, label_height_mm, columns, rows, margin_top_mm, margin_left_mm, gap_x_mm, gap_y_mm, cut_marks)
+VALUES (4, 'Schmal', 60, 40, 2, 4, 10, 10, 5, 5, 1);
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing, created_at, updated_at)
+VALUES (1, 'Klein', 1, 0, 3, 'left', 25, 0, 't1', 't2');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10);
+UPDATE plant_types SET default_label_template_id = 1 WHERE id = 1;`)
+
+	if err := migrateTo(ctx, db, "", 9); err != nil {
+		t.Fatalf("migrate to 009: %v", err)
+	}
+
+	// Old columns and rows fields are gone, new margin columns exist.
+	cols := strings.Join(queryStrings(t, db, "SELECT name FROM pragma_table_info('sheet_formats') ORDER BY cid"), ",")
+	if strings.Contains(cols, "columns") || strings.Contains(cols, "rows") || !strings.Contains(cols, "margin_right_mm") || !strings.Contains(cols, "margin_bottom_mm") {
+		t.Errorf("sheet_formats columns: %s", cols)
+	}
+
+	// Verify computed grid matches the previous columns x rows for all formats (tolerance 0.02 mm).
+	rows, err := db.Query(`
+SELECT name, label_width_mm, label_height_mm, margin_left_mm, margin_right_mm, margin_top_mm, margin_bottom_mm, gap_x_mm, gap_y_mm
+FROM sheet_formats ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	wantGrids := map[string]struct{ cols, rows int }{
+		"3 x 8 (70 x 37 mm)":                  {3, 8},
+		"3 x 7 (63,5 x 38,1 mm)":              {3, 7},
+		"Zum Ausschneiden 2 x 5 (90 x 50 mm)": {2, 5},
+		"Schmal":                              {2, 4},
+	}
+	for rows.Next() {
+		var name string
+		var w, h, ml, mr, mt, mb, gx, gy float64
+		if err := rows.Scan(&name, &w, &h, &ml, &mr, &mt, &mb, &gx, &gy); err != nil {
+			t.Fatal(err)
+		}
+		gotCols := int((210 - ml - mr + gx + 0.02) / (w + gx))
+		gotRows := int((297 - mt - mb + gy + 0.02) / (h + gy))
+		want, ok := wantGrids[name]
+		if !ok {
+			t.Errorf("unexpected format %q", name)
+			continue
+		}
+		if gotCols != want.cols || gotRows != want.rows {
+			t.Errorf("%s: got %dx%d (margins r=%.2f b=%.2f), want %dx%d", name, gotCols, gotRows, mr, mb, want.cols, want.rows)
+		}
+	}
+
+	// Templates, fields, types and defaults remain intact.
+	got := queryStrings(t, db, `
+SELECT name || '|' || sheet_format_id || '|' || applies_to_all || '|' || padding_mm || '|' || created_at || '|' || updated_at
+       || '|' || image_position || '|' || image_size_mm || '|' || image_hide_if_missing
+FROM label_templates`)
+	if want := []string{"Klein|1|0|3.0|t1|t2|left|25.0|0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("template:\n got %v\nwant %v", got, want)
+	}
+	for _, q := range []string{
+		"SELECT rowid FROM label_template_types",
+		"SELECT rowid FROM label_field_attributes",
+		"SELECT id FROM plant_types WHERE default_label_template_id = 1",
+	} {
+		if r := queryStrings(t, db, q); len(r) != 1 {
+			t.Errorf("%s: got %d rows, want 1", q, len(r))
+		}
+	}
+
+	// 'top' is allowed, unknown image positions and negative margins are rejected.
+	mustExec(t, db, `UPDATE label_templates SET image_position = 'top'`)
+	for _, q := range []string{
+		`UPDATE label_templates SET image_position = 'bottom'`,
+		`UPDATE sheet_formats SET margin_right_mm = -1 WHERE id = 1`,
+		`UPDATE sheet_formats SET margin_bottom_mm = -1 WHERE id = 1`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+}
+
+// Migration 010 adds small additional images below the cover; existing templates keep them off.
+func TestMigrate010LabelSmallImages(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 9); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, applies_to_all, padding_mm, image_position, image_size_mm, image_hide_if_missing, created_at, updated_at)
+VALUES (1, 'Klein', 1, 0, 3, 'left', 25, 0, 't1', 't2');
+INSERT INTO label_template_types (template_id, plant_type_id) VALUES (1, 1);
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'name'), (2, 1, 2, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (2, 10);
+UPDATE plant_types SET default_label_template_id = 1 WHERE id = 1;`)
+
+	if err := migrateTo(ctx, db, "", 10); err != nil {
+		t.Fatalf("migrate to 010: %v", err)
+	}
+
+	got := queryStrings(t, db, `
+SELECT name || '|' || sheet_format_id || '|' || applies_to_all || '|' || padding_mm || '|' || created_at || '|' || updated_at
+       || '|' || image_position || '|' || image_size_mm || '|' || image_hide_if_missing
+       || '|' || small_image_count || '|' || small_image_size_mm
+FROM label_templates`)
+	if want := []string{"Klein|1|0|3.0|t1|t2|left|25.0|0|0|8.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("template:\n got %v\nwant %v", got, want)
+	}
+	for _, q := range []string{
+		"SELECT rowid FROM label_template_types",
+		"SELECT rowid FROM label_field_attributes",
+		"SELECT id FROM plant_types WHERE default_label_template_id = 1",
+	} {
+		if r := queryStrings(t, db, q); len(r) != 1 {
+			t.Errorf("%s: got %d rows, want 1", q, len(r))
+		}
+	}
+
+	// Boundary values are allowed.
+	mustExec(t, db, `UPDATE label_templates SET small_image_count = 5, small_image_size_mm = 30`)
+	mustExec(t, db, `UPDATE label_templates SET small_image_count = 0, small_image_size_mm = 4`)
+
+	// Out-of-range values are rejected.
+	for _, q := range []string{
+		`UPDATE label_templates SET small_image_count = -1`,
+		`UPDATE label_templates SET small_image_count = 6`,
+		`UPDATE label_templates SET small_image_size_mm = 3.9`,
+		`UPDATE label_templates SET small_image_size_mm = 30.1`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("should fail: %s", q)
+		}
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+}
+
+// Migration 011 allows the field type months and must keep all columns with
+// their options, values and label links.
+func TestMigrate011MonthsField(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, created_at, updated_at) VALUES (1, 'Klein', 1, 't', 't');
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (1, 10), (1, 20);`)
+
+	snapshots := []string{
+		`SELECT id || '|' || plant_type_id || '|' || name || '|' || field_type || '|' || sort_order FROM attribute_definitions ORDER BY id`,
+		`SELECT id || '|' || attribute_id || '|' || name FROM attribute_options ORDER BY id`,
+		`SELECT id || '|' || entry_id || '|' || attribute_id || '|' || value || '|' || option_id FROM entry_attribute_values ORDER BY id`,
+		`SELECT field_id || '|' || attribute_id FROM label_field_attributes ORDER BY attribute_id`,
+	}
+	before := make([][]string, len(snapshots))
+	for i, q := range snapshots {
+		if before[i] = queryStrings(t, db, q); len(before[i]) == 0 {
+			t.Fatalf("no seed data for %s", q)
+		}
+	}
+
+	insert := `INSERT INTO attribute_definitions (plant_type_id, name, field_type) VALUES (1, ?, ?)`
+	if _, err := db.Exec(insert, "Aussaat", "months"); err == nil {
+		t.Fatal("months should not be allowed before the migration")
+	}
+	if err := migrateTo(ctx, db, "", 11); err != nil {
+		t.Fatalf("migrate to 011: %v", err)
+	}
+
+	for i, q := range snapshots {
+		if after := queryStrings(t, db, q); !reflect.DeepEqual(after, before[i]) {
+			t.Errorf("%s:\n got %v\nwant %v", q, after, before[i])
+		}
+	}
+
+	mustExec(t, db, insert, "Aussaat", "months")
+	if _, err := db.Exec(insert, "Anderes", "color"); err == nil {
+		t.Error("unknown field types should still be rejected")
+	}
+	if _, err := db.Exec(insert, "farbe", "text"); err == nil {
+		t.Error("duplicate names in a type should still be rejected")
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+	if res := queryStrings(t, db, "PRAGMA integrity_check"); len(res) != 1 || res[0] != "ok" {
+		t.Errorf("integrity check: %v", res)
 	}
 }

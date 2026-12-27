@@ -5,13 +5,18 @@ import { ImageDropZone } from '../../image/image-drop-zone/image-drop-zone';
 import { Attribute, FieldType, SchemaService } from '../../schema/schema.service';
 import { Combobox, ComboboxItem } from '../../shared/combobox/combobox';
 import { errorMessage } from '../../shared/errors';
+import { MonthPicker } from '../../shared/month-picker/month-picker';
+import { Suggestion, SuggestInput } from '../../shared/suggest-input/suggest-input';
 import { EntryService, Input } from '../entry.service';
 import {
   emptyFormValues,
   FormValues,
   hasFilledValues,
+  selectItems,
+  suggestionKey,
   toValueInputs,
   valuesFromEntry,
+  valueSuggestions,
 } from './attribute-values';
 
 /**
@@ -25,7 +30,7 @@ import {
  */
 @Component({
   selector: 'app-entry-form',
-  imports: [RouterLink, Combobox, ImageDropZone],
+  imports: [RouterLink, Combobox, ImageDropZone, MonthPicker, SuggestInput],
   templateUrl: './entry-form.html',
 })
 export class EntryForm implements OnInit {
@@ -74,6 +79,27 @@ export class EntryForm implements OnInit {
     return this.schema.types().find((t) => t.id === id)?.attributes ?? [];
   });
 
+  /** Options of the select fields by column id, including those of other types. */
+  protected readonly optionItems = computed(() => {
+    const byId: Record<number, ComboboxItem[]> = {};
+    for (const a of this.attributes()) {
+      if (a.fieldType === FieldType.FieldSelect) byId[a.id] = selectItems(this.schema.types(), a);
+    }
+    return byId;
+  });
+
+  /** Values already used in text and number columns of all entries. */
+  private readonly storedValues = signal<Map<string, Suggestion[]>>(new Map());
+
+  /** Suggestions of the text and number fields by column id. */
+  protected readonly textSuggestions = computed(() => {
+    const byId: Record<number, Suggestion[]> = {};
+    for (const a of this.attributes()) {
+      byId[a.id] = this.storedValues().get(suggestionKey(a)) ?? [];
+    }
+    return byId;
+  });
+
   /** Type of the saved entry, to warn before its values are dropped on a type change. */
   private readonly original = signal<{ id: number; name: string; hasValues: boolean } | null>(null);
   protected readonly typeChangeWarning = computed(() => {
@@ -95,7 +121,8 @@ export class EntryForm implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      await this.schema.load();
+      const [list] = await Promise.all([this.entries.list(), this.schema.load()]);
+      this.storedValues.set(valueSuggestions(list));
 
       const id = this.id();
       if (id !== undefined) {
@@ -127,17 +154,27 @@ export class EntryForm implements OnInit {
     }
   }
 
-  /** Creates a value typed into a select field and selects it. */
-  protected async createOption(attributeId: number, name: string): Promise<void> {
+  /** Creates a value typed into a select field and selects it. Returns false on failure. */
+  protected async createOption(attributeId: number, name: string): Promise<boolean> {
     try {
       const o = await this.schema.createOption(attributeId, name);
       this.setOption(attributeId, { id: o.id, name: o.name });
+      return true;
     } catch (err) {
       this.error.set(errorMessage(err));
+      return false;
     }
   }
 
-  protected setOption(attributeId: number, item: ComboboxItem | null): void {
+  /** Selects an option. One of another type (negative id) is created in this column first. */
+  protected async chooseOption(attributeId: number, item: ComboboxItem | null): Promise<void> {
+    const previous = this.values().options[attributeId] ?? null;
+    this.setOption(attributeId, item);
+    if (!item || item.id > 0) return;
+    if (!(await this.createOption(attributeId, item.name))) this.setOption(attributeId, previous);
+  }
+
+  private setOption(attributeId: number, item: ComboboxItem | null): void {
     this.values.update((v) => ({ ...v, options: { ...v.options, [attributeId]: item } }));
   }
 

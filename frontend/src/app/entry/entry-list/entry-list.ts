@@ -65,7 +65,7 @@ export class EntryList implements OnInit {
     AVAILABILITY_STEPS.findIndex((s) => s.value === this.availability()),
   );
 
-  /** "Art" first, then the filterable columns of the selected types. */
+  /** "Art" first, then the columns of the selected types. */
   private readonly sections = computed(() => [
     typeSection(this.all()),
     ...attributeSections(this.all(), this.schema.types(), this.selection().types),

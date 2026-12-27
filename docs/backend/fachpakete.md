@@ -1,6 +1,6 @@
 # Backend: Fachpakete und Services
 
-Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image` und `update`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
+Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image`, `label` und `update`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
 
 ---
 
@@ -8,7 +8,7 @@ Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image` u
 
 Verwaltet die Obst-/Gemüse-Arten (`plant_types`), die Spalten jeder Art (`attribute_definitions`) und die Auswahlwerte von Auswahl-Spalten (`attribute_options`). Es ersetzt das frühere Paket `catalog`.
 
-- **Modelle:** `PlantType` (mit `EntryCount` und `Attributes`), `Attribute` (mit `FieldType`, `SortOrder`, `FilledCount` und `Options`), `Option` (mit `UsageCount`). `FieldType` ist `text`, `number`, `date`, `boolean` oder `select`.
+- **Modelle:** `PlantType` (mit `EntryCount` und `Attributes`), `Attribute` (mit `FieldType`, `SortOrder`, `FilledCount` und `Options`), `Option` (mit `UsageCount`). `FieldType` ist `text`, `number`, `date`, `boolean`, `select` oder `months`.
 - **Kennzahlen für das Frontend:** `EntryCount` (Einträge der Art), `FilledCount` (Einträge mit einem Wert in der Spalte) und `UsageCount` (Einträge mit diesem Auswahlwert) kommen direkt mit `ListTypes`. Daraus baut die Oberfläche die Bestätigungstexte beim Löschen.
 - **Validierung:** Namen werden getrimmt, dürfen nicht leer sein und höchstens **100 Zeichen** lang sein. Doppelte Namen (ohne Beachtung der Groß-/Kleinschreibung) lehnt die Datenbank ab, der Service übersetzt das in eine deutsche Meldung.
 
@@ -67,6 +67,7 @@ Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attrib
   - `number`: gültige Zahl, ein Dezimalkomma wird als Punkt gespeichert
   - `date`: `YYYY-MM-DD`
   - `boolean`: `1` oder `0`
+  - `months`: Monatszahlen von 1 bis 12 mit Komma getrennt, sortiert und ohne Dubletten gespeichert
   - `select`: ein Auswahlwert genau dieser Spalte
 
   Leere Felder werden nicht gespeichert.
@@ -86,6 +87,34 @@ Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attrib
 ### Warum Datei-Löschungen immer nach dem DB-Commit passieren
 
 Würde eine Bilddatei vor dem Commit gelöscht und die Transaktion schlüge danach fehl, stünde in der Datenbank ein Verweis auf ein fehlendes Bild. Durch das Löschen **nach** dem Commit bleibt die Datenbank immer konsistent — sollte das Löschen der Datei im Ausnahmefall scheitern, räumt `image.CleanupUnassigned` die verwaiste Datei beim nächsten App-Start automatisch weg.
+
+---
+
+## `label` – Etikettenvorlagen und Bogenformate
+
+Verwaltet, wie Etiketten aussehen: Bogenformate (`sheet_formats`) und Vorlagen (`label_templates`) mit Arten, Feldern und verknüpften Spalten. Die Werte der Einträge kommen erst im Frontend dazu. Bedienung und Entscheidungen stehen in [../etiketten.md](../etiketten.md).
+
+- **Modelle:** `SheetFormat` (mit `TemplateCount`), `Template` (mit `AppliesToAll`, `PlantTypeIDs`, `Image`, `Fields`, `DefaultForTypeIDs`) und `Field` (mit `Kind`, `AttributeIDs`, `HideIfMissing` und Schriftangaben). `Kind` ist `name`, `number`, `plant_type`, `available`, `description`, `attribute` oder `text`.
+- **Validierung (`validate.go`):**
+  - Bogenformat: Etikett mindestens 10 x 10 mm, Ränder und Abstände nicht negativ, mindestens ein Etikett passt samt Rändern auf A4 (210 x 297 mm, Toleranz 0,02 mm).
+  - Vorlage: Der Innenabstand lässt Platz für Inhalt, mindestens eine Art oder „alle Arten“, 1 bis 30 Felder, feste Felder höchstens einmal, Cover-Bild (`left`, `right`, `top`) 5 bis 200 mm, kleine Zusatzbilder 0 bis 5 Stück zu 4 bis 30 mm (ohne Cover auf 0 und 8 zurückgesetzt).
+  - Spaltenfeld: Alle Spalten gehören zu Arten der Vorlage, pro Art höchstens eine, und keine Spalte steckt in zwei Feldern.
+- **Speichern:** Vorlage, Arten und Felder werden in **einer Transaktion** geschrieben, Felder dabei komplett ersetzt (`ReplaceContent`). Die Prüfung liest in derselben Transaktion.
+
+### Exportierte Service-Methoden (`label.Service`)
+
+| Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
+|---|---|---|
+| `ListSheetFormats(ctx)` | `LabelService.load()` | Alle Bogenformate nach Name, mit der Zahl der Vorlagen, die sie nutzen. |
+| `CreateSheetFormat(ctx, in)` / `UpdateSheetFormat(ctx, id, in)` | Seite „Bogenformate“ | Prüft und speichert. Beim Ändern muss der Innenabstand aller Vorlagen des Formats weiter passen. |
+| `DeleteSheetFormat(ctx, id)` | Seite „Bogenformate“ | Lehnt ab, solange Vorlagen das Format nutzen, und nennt deren Zahl. |
+| `ListTemplates(ctx)` | `LabelService.load()` | Alle Vorlagen mit Arten, Feldern und den Arten, für die sie Standard sind. |
+| `GetTemplate(ctx, id)` | derzeit nur im Backend genutzt | Eine einzelne Vorlage. |
+| `CreateTemplate(ctx, in)` | Builder | Legt eine Vorlage an. |
+| `UpdateTemplate(ctx, id, in)` | Builder | Ersetzt den Inhalt. Gilt die Vorlage für eine Art nicht mehr, verliert diese Art sie als Standard. |
+| `DuplicateTemplate(ctx, id)` | Seite „Etiketten“ | Kopie als „… (Kopie)“ bzw. „… (Kopie 2)“, ohne Standard-Zuordnung. |
+| `DeleteTemplate(ctx, id)` | Seite „Etiketten“ | Löscht die Vorlage. Arten mit dieser Standardvorlage haben danach keine mehr. |
+| `SetDefaultTemplate(ctx, plantTypeID, templateID)` | Builder | Setzt oder leert (`nil`) die Standardvorlage einer Art. Die Vorlage muss für die Art gelten. |
 
 ---
 

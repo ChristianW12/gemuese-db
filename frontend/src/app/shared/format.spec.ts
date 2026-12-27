@@ -13,5 +13,6 @@ describe('format', () => {
     expect(formatAttributeValue('number', '12.5')).toBe('12,5');
     expect(formatAttributeValue('number', '1500')).toBe('1.500');
     expect(formatAttributeValue('date', '2026-03-05')).toBe('5. März 2026');
+    expect(formatAttributeValue('months', '1,11,12')).toBe('November–Januar');
   });
 });

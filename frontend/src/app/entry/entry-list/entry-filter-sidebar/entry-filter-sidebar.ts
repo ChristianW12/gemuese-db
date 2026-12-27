@@ -12,7 +12,7 @@ export interface SidebarSection extends FilterSection {
 
 /**
  * Sidebar with one collapsible section per filter: first "Art", then the
- * filterable columns of the selected types. Clicking a value toggles it;
+ * columns of the selected types. Clicking a value toggles it;
  * the parent owns the selection.
  */
 @Component({

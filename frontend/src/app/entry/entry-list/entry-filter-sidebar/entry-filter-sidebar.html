@@ -70,7 +70,7 @@
                     (change)="toggle.emit({ sectionId: section.id, key: o.key })"
                     class="h-3.5 w-3.5 accent-green-700"
                   />
-                  <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
+                  <span class="min-w-0 flex-1 truncate" [title]="o.label">{{ o.label }}</span>
                   <span class="text-xs font-normal text-stone-400 tabular-nums">{{ o.count }}</span>
                 </label>
               </li>

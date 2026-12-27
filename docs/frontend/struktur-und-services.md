@@ -32,6 +32,7 @@ frontend/
     ├── schema/
     │   ├── schema.service.ts         # Angular-Service + geteilter Signal-State für Arten und Spalten
     │   ├── schema-messages.ts        # Texte für Löschdialoge und Ausfüll-Angaben
+    │   ├── known-attributes.ts       # Reine Funktionen: Spalten und Auswahlwerte über alle Arten
     │   └── schema-page/              # Seite „Arten & Schema“ (Generator)
     ├── label/
     │   ├── label.service.ts          # Angular-Service + geteilter Signal-State für Vorlagen und Bogenformate
@@ -55,6 +56,8 @@ frontend/
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
         ├── step-slider/              # Slider mit festen Stufen (runde Schiene, Punkte an den Stufen)
+        ├── month-picker/             # Zwölf Kästchen zur Auswahl von Monaten
+        ├── suggest-input/            # Freies Textfeld mit Vorschlägen (Fuzzy-Suche)
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
         ├── format.ts                 # Datums-, Zahlen- und Textformatierung
         └── errors.ts                 # Fehlertext-Extraktion aus Backend-Fehlern
@@ -133,5 +136,5 @@ Verbindet die UI mit `gemuese-db/internal/label.Service` und hält Vorlagen und 
 - **`format.ts`:**
   - `formatDate(iso)`: Formatiert ISO-8601-Zeitstempel auf Deutsch (z. B. `9. Dezember 2026`).
   - `formatNumber(n)`: Zahl mit deutschem Tausenderpunkt (z. B. `1.115`).
-  - `formatAttributeValue(fieldType, value)`: Attributwert für die Anzeige. Datum deutsch, Ja/Nein, Zahlen mit Komma, leere Werte als `–`.
+  - `formatAttributeValue(fieldType, value)`: Attributwert für die Anzeige. Datum deutsch, Monate als Zeiträume (`months.ts`), Ja/Nein, Zahlen mit Komma, leere Werte als `–`.
 - **`errors.ts`:** `errorMessage(err)` liest aus Wails-/JavaScript-Fehlerobjekten zuverlässig den deutschen Fehlertext des Go-Backends aus.

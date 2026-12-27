@@ -39,8 +39,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### Funktionsweise & interne Logik
 - Beim Öffnen (`ngOnInit`) lädt die Komponente parallel `EntryService.list()` (→ Go `entry.Service.List`) und `SchemaService.load()`. Die Einträge landen im Signal `all`, das Schema liefert Reihenfolge und Namen der Spalten für die Filterabschnitte. Währenddessen steht `loading` auf `true`.
-- **Zweistufiger Filter:** Die Seitenleiste zeigt zuerst nur den Abschnitt **„Art“** mit allen verwendeten Arten (`typeSection`). Darunter steht der Hinweis „Art wählen, um nach deren Eigenschaften zu filtern“. Sobald Arten gewählt sind, erscheinen darunter deren filterbare Spalten (`attributeSections`): nur Spalten vom Typ Auswahl oder Ja/Nein, nur tatsächlich vergebene Werte, in der Spaltenreihenfolge der Art. Sind mehrere Arten gewählt, trägt der Titel die Art in Klammern, z. B. „Farbe (Tomate)“.
-- **Zustand:** Das Signal `selection` enthält die gewählten Art-IDs und je Spalte die gewählten Werte (Auswahl-ID bzw. `"1"`/`"0"` für Ja/Nein) samt der Art, zu der die Spalte gehört.
+- **Zweistufiger Filter:** Die Seitenleiste zeigt zuerst nur den Abschnitt **„Art“** mit allen verwendeten Arten (`typeSection`). Darunter steht der Hinweis „Art wählen, um nach deren Eigenschaften zu filtern“. Sobald Arten gewählt sind, erscheinen darunter deren Spalten aller Feldtypen (`attributeSections`), in der Spaltenreihenfolge der Art und nur mit tatsächlich vergebenen Werten. Eine Spalte ohne Werte erscheint nicht. Zahlen sind nach Größe, Datumsangaben zeitlich und Texte alphabetisch sortiert; Texte, die sich nur in Groß-/Kleinschreibung unterscheiden, zählen als ein Wert. Bei Monate-Spalten ist jeder Monat ein eigener Wert: „März“ findet auch Einträge mit `Februar–April`. Sind mehrere Arten gewählt, trägt der Titel die Art in Klammern, z. B. „Farbe (Tomate)“.
+- **Zustand:** Das Signal `selection` enthält die gewählten Art-IDs und je Spalte die gewählten Werte (Auswahl-ID, sonst der gespeicherte Wert, Text in Kleinschreibung, siehe `filterValues`; bei Monaten die Monatszahl) samt der Art, zu der die Spalte gehört.
 - **Verknüpfung:** Arten untereinander ODER. Ein Spaltenfilter gilt nur für Einträge seiner eigenen Art. Werte derselben Spalte sind ODER-verknüpft, verschiedene Spalten UND. Beispiel: Tomate und Paprika gewählt, „Farbe (Tomate): Rot“ zeigt alle roten Tomaten und alle Paprika (`matchesSelection`).
 - Wird eine Art abgewählt, entfallen auch ihre Spaltenfilter (`toggleType`), damit kein unsichtbarer Filter aktiv bleibt.
 - Das berechnete Signal `filtered` filtert zuerst nach `selection` und durchsucht das Ergebnis dann mit `fuzzyFilter` nach **Name, Nummer, Art und allen Attributwerten außer Ja/Nein** (`searchText`). Alles läuft im Frontend, das Backend ist nicht beteiligt.
@@ -69,12 +69,12 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 - **Routen:** `#/eintraege/neu` (Anlegen) und `#/eintraege/:id/bearbeiten` (Bearbeiten)
 - **Dateien:** `entry/entry-form/entry-form.ts`, `entry-form.html`, `attribute-values.ts`
-- **Eingebundene Kind-Komponenten:** `Combobox` (Art und je Auswahl-Spalte eine), `ImageDropZone`
+- **Eingebundene Kind-Komponenten:** `Combobox` (Art und je Auswahl-Spalte eine), `SuggestInput` (je Text- und Zahl-Spalte), `ImageDropZone`
 - **Verbundene Services:** `EntryService`, `SchemaService`, `ImageService`, Angular `Router`
 
 ### Funktionsweise & interne Logik
 - **Modus-Erkennung:** Über das Routen-Input-Signal `id` erkennt `isEdit = computed(() => id() !== undefined)`, ob ein neuer Eintrag angelegt oder ein bestehender bearbeitet wird.
-- **Initialisierung (`ngOnInit`):** Lädt zuerst über `SchemaService.load()` alle Arten mit ihren Spalten. Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt Name, Nummer, Beschreibung, Art, Verfügbarkeit und Attributwerte (`valuesFromEntry`) und setzt `coverId` auf das Bild mit `isCover === true`.
+- **Initialisierung (`ngOnInit`):** Lädt zuerst über `SchemaService.load()` alle Arten mit ihren Spalten und über `EntryService.list()` die bereits gespeicherten Werte für die Vorschläge (`valueSuggestions`). Im Bearbeitungsmodus lädt sie zusätzlich über `EntryService.get(id)` den Eintrag, befüllt Name, Nummer, Beschreibung, Art, Verfügbarkeit und Attributwerte (`valuesFromEntry`) und setzt `coverId` auf das Bild mit `isCover === true`.
 - **Dynamische Felder:** Das berechnete Signal `attributes` liefert die Spalten der gewählten Art in ihrer Reihenfolge. Die Werte stehen im Signal `values`: Auswahl-Spalten als gewählter Wert, alle anderen als Text. Beim Speichern macht `toValueInputs` daraus die `ValueInput`-Liste fürs Backend. Leere Felder werden weggelassen, Zahlen und Datumsangaben prüft und normalisiert das Backend.
 - **Art-Wechsel:** Hatte der gespeicherte Eintrag schon Attributwerte und wählt der Nutzer eine andere Art, erscheint der Hinweis „Beim Wechsel der Art werden die bisherigen Attributwerte von „…“ beim Speichern entfernt.“ (`typeChangeWarning`). Zurück zur ursprünglichen Art blendet den Hinweis wieder aus.
 - **Verwaltung ungespeicherter Bilder (`unsavedImageIds`):**
@@ -90,9 +90,10 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Combobox „Obst-/Gemüse-Art“** | Pflichtfeld. Durchsucht alle Arten. „… neu anlegen“ ruft `createType(name)` → `SchemaService.createType(...)` auf und wählt die neue Art direkt aus. Wird ohne Art gespeichert, erscheint „Bitte eine Art wählen.“ |
 | **Checkbox „Verfügbar“** | Unter der Art. Neue Einträge starten als verfügbar. Der Wert gehört zum `Input` (`available`). |
 | **Abschnitt „Eigenschaften (‹Art›)“** | Erscheint, sobald eine Art gewählt ist, mit einem Feld je Spalte. Hat die Art noch keine Spalten, steht dort ein Link auf „Arten & Schema“, der direkt diese Art öffnet (`#/schema?art=<id>`), mit dem Hinweis, dass ungespeicherte Eingaben dabei verloren gehen. |
-| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. |
+| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. Zusätzlich erscheinen die Werte gleichnamiger Auswahl-Spalten anderer Arten (`selectItems`). Wird so ein Wert gewählt, legt `chooseOption` ihn in dieser Spalte an. |
 | ↳ **Ja/Nein-Spalte** | Auswahlfeld mit drei Zuständen „–“, „Ja“, „Nein“, damit „Nein“ von „nicht ausgefüllt“ unterscheidbar bleibt. |
-| ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. |
+| ↳ **Monate-Spalte** | Zwölf Kästchen von Jan bis Dez (`MonthPicker`), beliebig viele wählbar. Darunter steht die Auswahl als Text, z. B. `Februar–April`, `November–Januar` oder `März–April, September`. |
+| ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. Text- und Zahl-Felder schlagen beim Tippen Werte vor, die in gleichnamigen Spalten desselben Feldtyps schon gespeichert sind (alle Arten). Freie Eingaben bleiben möglich. |
 | **Textbereich „Beschreibung“** | Optionaler Freitext für Notizen zum Eintrag, in einem eigenen Abschnitt. |
 | **Drop-Zone (`<app-image-drop-zone>`)** | Nimmt gedroppte oder per Dialog gewählte Dateipfade entgegen und übergibt sie an `importFiles(paths)` → `ImageService.import(paths)`. Ist noch kein Cover gesetzt, wird das erste Bild automatisch zum Cover (`coverId`). Fehlerhafte Dateien (z. B. falsches Format, > 25 MB) werden in einer roten Box aufgelistet, gültige Dateien trotzdem übernommen. |
 | **Button „Als Cover“** (unter Vorschaubild) | Erscheint bei allen Bildern außer dem aktuellen Cover. Setzt `coverId` auf dieses Bild (das aktive Cover erhält einen grünen Rahmen und die Beschriftung **Cover**). |
@@ -111,7 +112,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 
 ### Funktionsweise & interne Logik
 - Lädt beim Start den Eintrag über `EntryService.get(Number(id()))`.
-- **Eigenschaften:** Die Liste rechts zeigt zuerst die festen Felder **Art**, **Nummer** (oder „–“, wenn leer) und **Verfügbarkeit** (Haken bzw. Kreuz mit „Ja“ / „Nein“) und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen und Datum werden deutsch formatiert (`formatAttributeValue`).
+- **Eigenschaften:** Die Liste rechts zeigt zuerst die festen Felder **Art**, **Nummer** (oder „–“, wenn leer) und **Verfügbarkeit** (Haken bzw. Kreuz mit „Ja“ / „Nein“) und danach alle Spalten der Art in ihrer Reihenfolge. Leere Spalten zeigen „–“, Ja/Nein, Zahlen, Datum und Monate werden deutsch formatiert (`formatAttributeValue`).
 - **Bildauswahl (`selectedImage`):** Das Backend liefert das Cover-Foto an erster Position von `e.images`. Solange `selectedImageId` noch `null` ist, zeigt `selectedImage` automatisch `imgs[0]` (das Cover) groß an; klickt der Nutzer auf ein Thumbnail, wechselt `selectedImageId` auf dessen ID.
 
 ### Bedienelemente
@@ -128,8 +129,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 ## 5. Seite „Arten & Schema“ (`SchemaPage`)
 
 - **Route:** `#/schema` (`#/verwalten` leitet hierher weiter)
-- **Dateien:** `schema/schema-page/schema-page.ts`, `schema-page.html`, `schema/schema-messages.ts`
-- **Eingebundene Kind-Komponenten:** `ConfirmDialog` (ein gemeinsamer Dialog für alle Löschabfragen)
+- **Dateien:** `schema/schema-page/schema-page.ts`, `schema-page.html`, `schema/schema-messages.ts`, `schema/known-attributes.ts`
+- **Eingebundene Kind-Komponenten:** `ConfirmDialog` (ein gemeinsamer Dialog für alle Löschabfragen), `SuggestInput`
 - **Verbundene Services:** `SchemaService` (`types`-Signal und alle Änderungsmethoden)
 - **Zweck:** Generator für das dynamische Schema. Hier wird festgelegt, welche Obst-/Gemüse-Arten es gibt und welche Spalten (Attribute) die Einträge jeder Art haben.
 
@@ -154,8 +155,8 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Button „Umbenennen“** (Spalte) | Inline-Umbenennen wie bei der Art (`renameAttribute`). Der Feldtyp lässt sich nicht nachträglich ändern. |
 | **Button „Löschen“** (Spalte) | Öffnet die Rückfrage mit einem Text je nach Füllstand (`attributeDeleteText`): bei ausgefüllten Werten „Diese Spalte ist bei 480 von 612 „Tomate“-Einträgen ausgefüllt. Beim Löschen gehen diese gespeicherten Werte unwiderruflich verloren.“, bei leerer Spalte nur „Die Spalte wird aus „Tomate“ entfernt.“ Nach Bestätigung `deleteAttribute`. |
 | **Auswahlwerte: Zeile** | Name und Zahl der Einträge, die den Wert nutzen. **Umbenennen** und **Löschen** erscheinen bei Hover oder Tastaturfokus. Löschen ist nur aktiv, wenn der Wert nicht verwendet wird. |
-| **Auswahlwerte: Feld „Auswahlwert hinzufügen“** | Ruft `createOption(attributeId, name)` auf und leert das Feld. |
-| **Formular „Spalte hinzufügen“** | Spaltenname und Feldtyp (Auswahl, Text, Zahl, Datum, Ja/Nein; Standard: Auswahl). Ruft `createAttribute` auf. Eine neue Auswahl-Spalte klappt sofort auf, damit Werte angelegt werden können. Darunter der Hinweis, dass neue Spalten bei bestehenden Einträgen zunächst leer sind. |
+| **Auswahlwerte: Feld „Auswahlwert hinzufügen“** | Ruft `createOption(attributeId, name)` auf und leert das Feld. Schlägt Werte gleichnamiger Auswahl-Spalten anderer Arten vor. Gibt es den Wert in dieser Spalte schon, erscheint ein Hinweis und der Button ist gesperrt. |
+| **Formular „Spalte hinzufügen“** | Spaltenname und Feldtyp (Auswahl, Text, Zahl, Datum, Monate, Ja/Nein; Standard: Auswahl). Ruft `createAttribute` auf. Das Namensfeld schlägt Spalten anderer Arten samt Feldtyp und Arten vor; ein gewählter Vorschlag setzt auch den Feldtyp. Hat die Art die Spalte schon, erscheint ein Hinweis und der Button ist gesperrt. Kennt nur eine andere Art den Namen, nennt ein Hinweis Feldtyp und Arten (auch bei abweichendem Feldtyp), und die vorhandene Schreibweise wird übernommen. Eine neue Auswahl-Spalte klappt sofort auf, damit Werte angelegt werden können. Darunter der Hinweis, dass neue Spalten bei bestehenden Einträgen zunächst leer sind. |
 
 ---
 

@@ -27,4 +27,15 @@ export class LabelPrintState {
   createKey(): number {
     return this.nextKey++;
   }
+
+  /**
+   * Removes a deleted template from the selection; its rows become automatic.
+   * SQLite may give the same id to a new template later.
+   */
+  forgetTemplate(id: number): void {
+    if (this.preferredTemplateId() === id) this.preferredTemplateId.set(null);
+    this.items.update((items) =>
+      items.map((i) => (i.templateId === id ? { ...i, templateId: null } : i)),
+    );
+  }
 }

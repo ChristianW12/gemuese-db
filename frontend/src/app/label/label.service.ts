@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import {
   Align,
   ImagePosition,
@@ -13,6 +13,7 @@ import type {
   Template as ApiTemplate,
   TemplateInput as ApiTemplateInput,
 } from '../../../bindings/gemuese-db/internal/label';
+import { LabelPrintState } from './label-print-state';
 
 export { Align, ImagePosition, Kind };
 export type { ImageSettings, SheetFormat, SheetFormatInput };
@@ -51,6 +52,7 @@ function normalize(t: ApiTemplate): Template {
  */
 @Injectable({ providedIn: 'root' })
 export class LabelService {
+  private readonly printState = inject(LabelPrintState);
   private readonly templateState = signal<Template[]>([]);
   private readonly formatState = signal<SheetFormat[]>([]);
 
@@ -87,6 +89,8 @@ export class LabelService {
 
   async deleteTemplate(id: number): Promise<void> {
     await LabelApi.DeleteTemplate(id);
+    // Before loading, so the id is forgotten even if loading fails.
+    this.printState.forgetTemplate(id);
     await this.load();
   }
 

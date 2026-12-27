@@ -18,7 +18,7 @@ command -v curl >/dev/null || die 'curl fehlt. Bitte installieren.'
 command -v sha256sum >/dev/null || die 'sha256sum fehlt (Paket coreutils).'
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" "$EXE.new"' EXIT
 
 step 'Suche die neueste Version ...'
 curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" \
@@ -42,24 +42,10 @@ EXPECTED="$(awk -v f="$ASSET" '{ sub(/\r$/, "", $2); sub(/^\*/, "", $2); if ($2 
 step "Installiere nach $INSTALL_DIR ..."
 mkdir -p "$INSTALL_DIR" "$MENU_DIR"
 install -m 0755 "$TMP/$ASSET" "$EXE.new"
-mv -f "$EXE.new" "$EXE"
-[ ! -f "$TMP/icon.png" ] || install -m 0644 "$TMP/icon.png" "$ICON"
 
-cat > "$MENU_DIR/gemuese-db.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Gemüse-DB
-Comment=Bestand von selbst angebautem Obst und Gemüse verwalten
-Exec="$EXE"
-Icon=$ICON
-Terminal=false
-Categories=Utility;
-StartupWMClass=gemuese-db
-EOF
-update-desktop-database "$MENU_DIR" 2>/dev/null || true
-
+# Check the new file before it replaces a working installation.
 # Force C locale so ldd always prints English "not found" messages.
-LDD_OUT="$(LC_ALL=C ldd "$EXE" 2>&1 || true)"
+LDD_OUT="$(LC_ALL=C ldd "$EXE.new" 2>&1 || true)"
 MISSING_LIBS="$(printf '%s\n' "$LDD_OUT" | awk '/=> not found/ { print $1 }')"
 MISSING_VERSIONS="$(printf '%s\n' "$LDD_OUT" | awk '/version .* not found/ { print }')"
 if [ -n "$MISSING_LIBS" ] || [ -n "$MISSING_VERSIONS" ]; then
@@ -77,8 +63,29 @@ if [ -n "$MISSING_LIBS" ] || [ -n "$MISSING_VERSIONS" ]; then
         echo 'Systembibliotheken sind zu alt, das Programm startet auf dieser Linux-Version nicht:' >&2
         printf '%s\n' "$MISSING_VERSIONS" | sed 's/^/  /' >&2
     fi
+    echo >&2
+    echo 'Es wurde nichts installiert oder ersetzt.' >&2
+    if [ -n "$MISSING_LIBS" ]; then
+        echo 'Installiere die Pakete und starte dieses Skript danach erneut.' >&2
+    fi
     exit 1
 fi
+
+mv -f "$EXE.new" "$EXE"
+[ ! -f "$TMP/icon.png" ] || install -m 0644 "$TMP/icon.png" "$ICON"
+
+cat > "$MENU_DIR/gemuese-db.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Gemüse-DB
+Comment=Bestand von selbst angebautem Obst und Gemüse verwalten
+Exec="$EXE"
+Icon=$ICON
+Terminal=false
+Categories=Utility;
+StartupWMClass=gemuese-db
+EOF
+update-desktop-database "$MENU_DIR" 2>/dev/null || true
 
 echo
 printf '\033[32mFertig. Gemüse-DB %s ist installiert.\033[0m\n' "$TAG"

@@ -317,12 +317,13 @@ export class TemplateBuilder implements OnInit {
     );
   });
 
-  /** Warning when all fields together need more height than the label has. */
+  /** Warning when the padding leaves no room or all fields together need more height than the label has. */
   protected readonly spaceWarning = computed(() => {
     const f = this.format();
     if (!f) return '';
     const inner = f.labelHeight - 2 * this.padding();
-    if (inner <= 0) {
+    // Same rule as paddingFits in internal/label/validate.go.
+    if (inner <= 0 || f.labelWidth - 2 * this.padding() <= 0) {
       return 'Der Innenabstand lässt auf dem Etikett keinen Platz für Inhalt.';
     }
     const img = this.image();

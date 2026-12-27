@@ -5,18 +5,22 @@ import { EntryService } from '../../entry/entry.service';
 import { testEntries, testTypes } from '../../entry/entry-list/entry-list.test-data';
 import { SchemaService } from '../../schema/schema.service';
 import { NO_IMAGE, newField } from '../label-fields';
-import { Kind, LabelService, Template, TemplateInput } from '../label.service';
+import { Kind, LabelService, SheetFormat, Template, TemplateInput } from '../label.service';
 import { testEntry, settle, testFormats, testTemplates } from '../label.test-data';
 import { TemplateBuilder } from './template-builder';
 
 describe('TemplateBuilder', () => {
   /** Renders the builder with fake services; id is the route parameter. */
-  async function render(id?: string, templates: Template[] = testTemplates) {
+  async function render(
+    id?: string,
+    templates: Template[] = testTemplates,
+    formats: SheetFormat[] = testFormats,
+  ) {
     const asTemplate = (templateId: number, input: TemplateInput): Template =>
       ({ ...input, id: templateId, defaultForTypeIds: [] }) as unknown as Template;
     const labels = {
       templates: signal(templates),
-      formats: signal(testFormats),
+      formats: signal(formats),
       load: () => Promise.resolve(),
       createTemplate: vi.fn((input: TemplateInput) => Promise.resolve(asTemplate(9, input))),
       updateTemplate: vi.fn((tid: number, input: TemplateInput) =>
@@ -338,6 +342,20 @@ describe('TemplateBuilder', () => {
     const padded = { ...testTemplates[0], padding: 20 };
     const { el } = await render('1', [padded]);
     expect(el.textContent).toContain('Der Innenabstand lässt auf dem Etikett keinen Platz');
+  });
+
+  it('also warns when padding leaves no width on a narrow label', async () => {
+    const narrow = { ...testFormats[0], labelWidth: 40, labelHeight: 80 };
+    const padded = { ...testTemplates[0], padding: 20 };
+    const { fixture, el } = await render('1', [padded], [narrow]);
+    const warning = 'Der Innenabstand lässt auf dem Etikett keinen Platz für Inhalt.';
+    expect(el.textContent).toContain(warning);
+
+    const field = el.querySelector<HTMLInputElement>('#template-padding')!;
+    field.value = '19';
+    field.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(el.textContent).not.toContain(warning);
   });
 
   it('shows an error of the backend and stays on the page', async () => {

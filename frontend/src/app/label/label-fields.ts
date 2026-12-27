@@ -298,6 +298,8 @@ export function sampleData(type: PlantType | undefined): LabelData {
         return '12.5';
       case 'date':
         return '2026-05-01';
+      case 'months':
+        return '2,3,4';
       case 'boolean':
         return '1';
       case 'select':

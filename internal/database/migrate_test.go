@@ -739,3 +739,62 @@ FROM label_templates`)
 		t.Errorf("foreign key violations in %v", fk)
 	}
 }
+
+// Migration 011 allows the field type months and must keep all columns with
+// their options, values and label links.
+func TestMigrate011MonthsField(t *testing.T) {
+	ctx := context.Background()
+	db := openRaw(t, filepath.Join(t.TempDir(), "gemuese.db"))
+	if err := migrateTo(ctx, db, "", 6); err != nil {
+		t.Fatal(err)
+	}
+	seedVersion6(t, db)
+	if err := migrateTo(ctx, db, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `
+INSERT INTO label_templates (id, name, sheet_format_id, created_at, updated_at) VALUES (1, 'Klein', 1, 't', 't');
+INSERT INTO label_template_fields (id, template_id, sort_order, kind) VALUES (1, 1, 1, 'attribute');
+INSERT INTO label_field_attributes (field_id, attribute_id) VALUES (1, 10), (1, 20);`)
+
+	snapshots := []string{
+		`SELECT id || '|' || plant_type_id || '|' || name || '|' || field_type || '|' || sort_order FROM attribute_definitions ORDER BY id`,
+		`SELECT id || '|' || attribute_id || '|' || name FROM attribute_options ORDER BY id`,
+		`SELECT id || '|' || entry_id || '|' || attribute_id || '|' || value || '|' || option_id FROM entry_attribute_values ORDER BY id`,
+		`SELECT field_id || '|' || attribute_id FROM label_field_attributes ORDER BY attribute_id`,
+	}
+	before := make([][]string, len(snapshots))
+	for i, q := range snapshots {
+		if before[i] = queryStrings(t, db, q); len(before[i]) == 0 {
+			t.Fatalf("no seed data for %s", q)
+		}
+	}
+
+	insert := `INSERT INTO attribute_definitions (plant_type_id, name, field_type) VALUES (1, ?, ?)`
+	if _, err := db.Exec(insert, "Aussaat", "months"); err == nil {
+		t.Fatal("months should not be allowed before the migration")
+	}
+	if err := migrateTo(ctx, db, "", 11); err != nil {
+		t.Fatalf("migrate to 011: %v", err)
+	}
+
+	for i, q := range snapshots {
+		if after := queryStrings(t, db, q); !reflect.DeepEqual(after, before[i]) {
+			t.Errorf("%s:\n got %v\nwant %v", q, after, before[i])
+		}
+	}
+
+	mustExec(t, db, insert, "Aussaat", "months")
+	if _, err := db.Exec(insert, "Anderes", "color"); err == nil {
+		t.Error("unknown field types should still be rejected")
+	}
+	if _, err := db.Exec(insert, "farbe", "text"); err == nil {
+		t.Error("duplicate names in a type should still be rejected")
+	}
+	if fk := queryStrings(t, db, "SELECT \"table\" FROM pragma_foreign_key_check"); len(fk) > 0 {
+		t.Errorf("foreign key violations in %v", fk)
+	}
+	if res := queryStrings(t, db, "PRAGMA integrity_check"); len(res) != 1 || res[0] != "ok" {
+		t.Errorf("integrity check: %v", res)
+	}
+}

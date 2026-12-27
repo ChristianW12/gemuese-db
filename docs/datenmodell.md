@@ -96,10 +96,11 @@ Eine Art lässt sich nur löschen, solange kein Eintrag sie verwendet (`entries.
 | `id` | INTEGER, Primärschlüssel | ID der Spalte |
 | `plant_type_id` | INTEGER, Pflicht, → `plant_types.id` | Zugehörige Art |
 | `name` | TEXT, Pflicht | Anzeigename, z. B. „Kochtyp“ (max. 100 Zeichen) |
-| `field_type` | TEXT: `text`, `number`, `date`, `boolean`, `select` | Steuert Eingabefeld, Prüfung und Filterbarkeit |
+| `field_type` | TEXT: `text`, `number`, `date`, `boolean`, `select`, `months` | Steuert Eingabefeld, Prüfung und Filterbarkeit |
 | `sort_order` | INTEGER | Reihenfolge im Formular und in der Detailansicht |
 
 - `UNIQUE (plant_type_id, name)` mit `COLLATE NOCASE`: Innerhalb einer Art gibt es jeden Spaltennamen nur einmal. Zwei Arten dürfen aber beide eine eigene Spalte „Farbe“ haben.
+- Für die Liste aller Spalten über alle Arten gibt es bewusst keine eigene Tabelle. Sie ergibt sich aus dieser Tabelle, gruppiert nach Name und Feldtyp (`known-attributes.ts` im Frontend), und kann deshalb nie davon abweichen. Gleichnamige Spalten verschiedener Arten teilen sich nur die Vorschläge, nicht die Werte.
 - Der Feldtyp lässt sich nach dem Anlegen nicht ändern, weil vorhandene Werte sonst nicht mehr passen könnten. Wer einen anderen Typ braucht, legt eine neue Spalte an.
 - Eine neu angelegte Spalte ist bei allen bestehenden Einträgen leer, weil es für sie noch keine Zeilen in `entry_attribute_values` gibt.
 
@@ -141,7 +142,7 @@ Eine Zeile pro **ausgefülltem** Feld. Ist ein Feld leer, gibt es keine Zeile.
 | `id` | INTEGER, Primärschlüssel | ID |
 | `entry_id` | INTEGER, Pflicht, → `entries.id` | Eintrag |
 | `attribute_id` | INTEGER, Pflicht, → `attribute_definitions.id` | Spalte |
-| `value` | TEXT, Standard `''` | Wert für `text`, `number` (z. B. `12.5`), `date` (`YYYY-MM-DD`) und `boolean` (`1` = Ja, `0` = Nein) |
+| `value` | TEXT, Standard `''` | Wert für `text`, `number` (z. B. `12.5`), `date` (`YYYY-MM-DD`), `boolean` (`1` = Ja, `0` = Nein) und `months` (sortierte Monatszahlen, z. B. `2,3,4` oder `1,11,12`) |
 | `option_id` | INTEGER, optional, → `attribute_options.id` | Gewählter Wert bei `select` |
 
 - `UNIQUE (entry_id, attribute_id)`: höchstens ein Wert pro Eintrag und Spalte.
@@ -264,6 +265,12 @@ Mit dem echten Bestand getestet: 1.115 Einträge und 904 Bilder blieben vollstä
 ## Migration 010: Kleine Zusatzbilder auf Etiketten
 
 `010_label_small_images.sql` ergänzt `label_templates` per `ALTER TABLE … ADD COLUMN` um `small_image_count` (`0` bis `5`, Standard `0`) und `small_image_size_mm` (`4` bis `30`, Standard `8`). Bestehende Vorlagen bleiben unverändert.
+
+## Migration 011: Feldtyp Monate
+
+`011_months_field.sql` erlaubt in `attribute_definitions` den Feldtyp `months` (beliebig viele Monate, z. B. für Aussaatzeiten). Die geänderte `CHECK`-Regel braucht einen Spaltentausch per `ALTER TABLE`, um `ON DELETE CASCADE` nicht auszulösen. Bestehende Spalten, Auswahlwerte, Werte und Etiketten-Verknüpfungen bleiben unverändert.
+
+Gespeichert wird nur die Menge der Monate, kein Start und Ende. Dadurch sind Zeiträume über den Jahreswechsel und Lücken ohne Sonderfall möglich.
 
 ## Sicherungen
 

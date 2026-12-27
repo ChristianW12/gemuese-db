@@ -6,7 +6,7 @@
 
 ### Funktionsumfang
 
-Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Welche weiteren Felder (Spalten) ein Eintrag hat, legt seine Art fest: Arten, ihre Spalten (Auswahl, Text, Zahl, Datum, Ja/Nein) und die Auswahlwerte sind in der App frei anlegbar.
+Ein Eintrag hat einen Namen, eine Obst-/Gemüse-Art, eine Beschreibung und beliebig viele Bilder mit einem Cover-Foto. Welche weiteren Felder (Spalten) ein Eintrag hat, legt seine Art fest: Arten, ihre Spalten (Auswahl, Text, Zahl, Datum, Monate, Ja/Nein) und die Auswahlwerte sind in der App frei anlegbar.
 
 Aus den Einträgen lassen sich Etiketten auf A4 drucken. Etikettenvorlagen legen fest, für welche Arten sie gelten und welche Felder sie zeigen.
 

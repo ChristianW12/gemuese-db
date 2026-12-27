@@ -8,7 +8,7 @@ Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image`, 
 
 Verwaltet die Obst-/Gemüse-Arten (`plant_types`), die Spalten jeder Art (`attribute_definitions`) und die Auswahlwerte von Auswahl-Spalten (`attribute_options`). Es ersetzt das frühere Paket `catalog`.
 
-- **Modelle:** `PlantType` (mit `EntryCount` und `Attributes`), `Attribute` (mit `FieldType`, `SortOrder`, `FilledCount` und `Options`), `Option` (mit `UsageCount`). `FieldType` ist `text`, `number`, `date`, `boolean` oder `select`.
+- **Modelle:** `PlantType` (mit `EntryCount` und `Attributes`), `Attribute` (mit `FieldType`, `SortOrder`, `FilledCount` und `Options`), `Option` (mit `UsageCount`). `FieldType` ist `text`, `number`, `date`, `boolean`, `select` oder `months`.
 - **Kennzahlen für das Frontend:** `EntryCount` (Einträge der Art), `FilledCount` (Einträge mit einem Wert in der Spalte) und `UsageCount` (Einträge mit diesem Auswahlwert) kommen direkt mit `ListTypes`. Daraus baut die Oberfläche die Bestätigungstexte beim Löschen.
 - **Validierung:** Namen werden getrimmt, dürfen nicht leer sein und höchstens **100 Zeichen** lang sein. Doppelte Namen (ohne Beachtung der Groß-/Kleinschreibung) lehnt die Datenbank ab, der Service übersetzt das in eine deutsche Meldung.
 
@@ -67,6 +67,7 @@ Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attrib
   - `number`: gültige Zahl, ein Dezimalkomma wird als Punkt gespeichert
   - `date`: `YYYY-MM-DD`
   - `boolean`: `1` oder `0`
+  - `months`: Monatszahlen von 1 bis 12 mit Komma getrennt, sortiert und ohne Dubletten gespeichert
   - `select`: ein Auswahlwert genau dieser Spalte
 
   Leere Felder werden nicht gespeichert.

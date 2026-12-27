@@ -1,3 +1,5 @@
+import { formatMonths } from './months';
+
 /** Formats an ISO 8601 timestamp as a German date, e.g. "9. Dezember 2026". */
 export function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -12,7 +14,7 @@ export function formatNumber(n: number): string {
 
 /**
  * Formats a stored attribute value for display according to its field type
- * ("text", "number", "date", "boolean" or "select"). Empty values become "–".
+ * ("text", "number", "date", "months", "boolean" or "select"). Empty values become "–".
  */
 export function formatAttributeValue(fieldType: string, value: string): string {
   if (value === '') return '–';
@@ -30,6 +32,8 @@ export function formatAttributeValue(fieldType: string, value: string): string {
       if (Number.isNaN(date.getTime())) return value;
       return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
     }
+    case 'months':
+      return formatMonths(value);
     default:
       return value;
   }

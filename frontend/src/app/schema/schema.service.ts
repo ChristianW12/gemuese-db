@@ -11,6 +11,7 @@ export const FIELD_TYPE_LABELS: Record<Exclude<FieldType, FieldType.$zero>, stri
   [FieldType.FieldText]: 'Text',
   [FieldType.FieldNumber]: 'Zahl',
   [FieldType.FieldDate]: 'Datum',
+  [FieldType.FieldMonths]: 'Monate',
   [FieldType.FieldBoolean]: 'Ja/Nein',
 };
 

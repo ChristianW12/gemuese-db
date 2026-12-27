@@ -260,12 +260,38 @@ func cleanValue(a schema.Attribute, v ValueInput) (clean ValueInput, filled bool
 		if value != "1" && value != "0" {
 			return clean, false, fmt.Errorf("„%s“ muss Ja oder Nein sein", a.Name)
 		}
+	case schema.FieldMonths:
+		months, ok := cleanMonths(value)
+		if !ok {
+			return clean, false, fmt.Errorf("„%s“ darf nur Monate von 1 bis 12 enthalten", a.Name)
+		}
+		value = months
 	default:
 		return clean, false, fmt.Errorf("unknown field type %q", a.FieldType)
 	}
 
 	clean.Value = value
 	return clean, true, nil
+}
+
+// cleanMonths turns a list of month numbers into its stored form: sorted and
+// without duplicates, e.g. "4,2,3" into "2,3,4". ok is false for anything else.
+func cleanMonths(value string) (months string, ok bool) {
+	var list []int
+	for _, part := range strings.Split(value, ",") {
+		m, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || m < 1 || m > 12 {
+			return "", false
+		}
+		list = append(list, m)
+	}
+	slices.Sort(list)
+
+	var parts []string
+	for _, m := range slices.Compact(list) {
+		parts = append(parts, strconv.Itoa(m))
+	}
+	return strings.Join(parts, ","), true
 }
 
 // clean trims the text fields and validates the input.

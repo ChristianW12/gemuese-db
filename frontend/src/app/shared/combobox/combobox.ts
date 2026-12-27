@@ -63,6 +63,7 @@ export class Combobox {
   }
 
   protected onFocus(field: HTMLInputElement): void {
+    this.activeIndex.set(0);
     this.open.set(true);
     // In a pure search field typing replaces the current selection.
     if (!this.allowCreate()) field.select();
@@ -116,6 +117,7 @@ export class Combobox {
   protected clear(): void {
     this.value.set(null);
     this.query.set('');
+    this.activeIndex.set(0);
   }
 
   /**
@@ -143,10 +145,13 @@ export class Combobox {
   private select(item: ComboboxItem): void {
     this.value.set(item);
     this.query.set(item.name);
+    // The new text changes the suggestions, so the old position may not exist anymore.
+    this.activeIndex.set(0);
     this.open.set(false);
   }
 
   private close(): void {
+    this.activeIndex.set(0);
     this.open.set(false);
     this.query.set(this.value()?.name ?? '');
   }

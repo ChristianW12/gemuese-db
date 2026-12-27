@@ -6,6 +6,29 @@
   body {
     @apply min-h-screen bg-stone-50 text-stone-900 antialiased print:min-h-0 print:bg-white;
   }
+
+  /* Slim scrollbars without arrow buttons. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* The transparent border insets the thumb from the edges of the track. */
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-color: var(--color-stone-300);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-stone-400);
+  }
 }
 
 /* Labels are the only thing the app prints: always A4, the sheet format defines the margins. */

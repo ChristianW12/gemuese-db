@@ -245,9 +245,10 @@ export class LabelPrint implements OnInit {
       this.all.set(new Map(list.map((e) => [e.id, e])));
       // The remembered selection may contain entries that were deleted.
       this.state.items.update((items) => items.filter((i) => this.all().has(i.entryId)));
+      this.applyParameters();
+      // Afterwards, because the parameters may change the preferred template.
       const firstTemplate = this.templates()[0]?.id ?? null;
       this.templateForAll.set(this.state.preferredTemplateId() ?? firstTemplate);
-      this.applyParameters();
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -282,7 +283,6 @@ export class LabelPrint implements OnInit {
       this.state.items.set(next);
     } else if (validTemplateId !== null) {
       // Without ?eintrag=, ?vorlage= acts like "Vorlage für alle setzen".
-      this.templateForAll.set(validTemplateId);
       this.setTemplateForAll(validTemplateId);
     }
 
@@ -383,13 +383,10 @@ export class LabelPrint implements OnInit {
 
   protected toggleSmallImage(row: ResolvedRow, imageId: number): void {
     const limit = row.template?.image.smallCount ?? 0;
-    const current =
-      row.imageIds === null
-        ? row.smallCandidates.slice(0, limit).map((c) => c.id)
-        : row.imageIds.filter((id) => row.smallCandidates.some((c) => c.id === id));
-    const idx = current.indexOf(imageId);
+    // The visible selection, so no image hidden by the template's limit moves up.
+    const current = row.selectedSmallIds;
     let next: number[];
-    if (idx >= 0) {
+    if (current.includes(imageId)) {
       next = current.filter((id) => id !== imageId);
     } else {
       if (current.length >= limit) return;

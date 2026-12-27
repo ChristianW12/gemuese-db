@@ -140,6 +140,16 @@ describe('LabelPrint', () => {
     expect(el.textContent).toContain('Bei 1 Eintrag gilt diese Vorlage nicht');
   });
 
+  it('shows the template of the query parameter in the field for all', async () => {
+    const { el } = await render({ eintrag: '1', vorlage: '2' });
+    const field = () => el.querySelector<HTMLSelectElement>('#print-template-all')!;
+    expect(field().value).toBe('2');
+
+    // A fresh selection without ?vorlage= falls back to the first template.
+    const fresh = await open({ eintrag: '1' });
+    expect(fresh.el.querySelector<HTMLSelectElement>('#print-template-all')!.value).toBe('1');
+  });
+
   it('allows the same entry with two different templates and increments same template', async () => {
     const { el, select, add } = await render({ eintrag: '1' });
     // Adding Ochsenherz again with same template (Tomaten) increments count to 2.
@@ -396,6 +406,27 @@ describe('LabelPrint', () => {
       expect(labelSmallSrcs(el)).toEqual(['/s2.jpg']);
       await select('[aria-label="Vorlage für „Ochsenherz“"]', '1');
       expect(labelSmallSrcs(el)).toEqual(['/s2.jpg', '/s3.jpg']);
+    });
+
+    it('does not move up a hidden image when deselecting the visible one', async () => {
+      const { el, button, select, update } = await renderSmall({ eintrag: '1' }, [
+        withSmall(1, 'Zwei', 2),
+        withSmall(2, 'Eins', 1),
+      ]);
+      const click = async (label: string) => {
+        el.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+        await update();
+      };
+      button('Kleine Bilder: 2 von 2').click();
+      await update();
+      await click('Bild 1 abwählen (Position 1)');
+      await click('Bild 3 auswählen');
+
+      await select('[aria-label="Vorlage für „Ochsenherz“"]', '2');
+      expect(labelSmallSrcs(el)).toEqual(['/s2.jpg']);
+      await click('Bild 2 abwählen (Position 1)');
+      expect(button('Kleine Bilder: 0 von 1')).toBeDefined();
+      expect(labelSmallSrcs(el)).toEqual([]);
     });
 
     it('shows a hint when the entry has no additional images', async () => {

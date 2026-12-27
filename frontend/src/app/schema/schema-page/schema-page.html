@@ -304,18 +304,26 @@
                         (submit)="addOption($event, a)"
                         class="flex gap-2 border-t border-stone-200 p-2"
                       >
-                        <input
-                          type="text"
-                          maxlength="100"
-                          [attr.aria-label]="'Auswahlwert für „' + a.name + '“ hinzufügen'"
-                          placeholder="Auswahlwert hinzufügen"
-                          [value]="newOptionNames()[a.id] ?? ''"
-                          (input)="setNewOptionName(a.id, $any($event.target).value)"
-                          class="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-                        />
+                        <div class="min-w-0 flex-1">
+                          <app-suggest-input
+                            [ariaLabel]="'Auswahlwert für „' + a.name + '“ hinzufügen'"
+                            placeholder="Auswahlwert hinzufügen"
+                            padding="px-2.5 py-1"
+                            [maxLength]="100"
+                            [suggestions]="optionSuggestions()[a.id] ?? []"
+                            [value]="newOptionNames()[a.id] ?? ''"
+                            (valueChange)="setNewOptionName(a.id, $event)"
+                          />
+                          @if (optionExists(a)) {
+                            <p role="status" class="mt-1 text-xs text-red-700">
+                              Diesen Auswahlwert gibt es bereits.
+                            </p>
+                          }
+                        </div>
                         <button
                           type="submit"
-                          class="rounded-md border border-stone-300 bg-white px-3 py-1 text-sm text-stone-700 hover:bg-stone-50"
+                          [disabled]="optionExists(a)"
+                          class="self-start rounded-md border border-stone-300 bg-white px-3 py-1 text-sm text-stone-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Hinzufügen
                         </button>
@@ -340,14 +348,14 @@
                   <label for="new-attr-name" class="mb-1 block text-xs font-medium text-stone-600"
                     >Spaltenname</label
                   >
-                  <input
-                    id="new-attr-name"
-                    type="text"
-                    maxlength="100"
+                  <app-suggest-input
+                    inputId="new-attr-name"
                     placeholder="z. B. Kochtyp"
-                    [value]="newAttrName()"
-                    (input)="newAttrName.set($any($event.target).value)"
-                    class="w-full rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                    padding="px-3 py-1.5"
+                    [maxLength]="100"
+                    [suggestions]="attrSuggestions()"
+                    [(value)]="newAttrName"
+                    (picked)="pickAttribute($event)"
                   />
                 </div>
                 <div>
@@ -368,11 +376,27 @@
                 </div>
                 <button
                   type="submit"
-                  class="rounded-md bg-green-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+                  [disabled]="attrExists()"
+                  class="rounded-md bg-green-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Spalte hinzufügen
                 </button>
               </div>
+              @if (attrExists()) {
+                <p role="status" class="text-xs text-red-700">
+                  Diese Spalte gibt es bei „{{ t.name }}“ bereits.
+                </p>
+              } @else if (attrMatches().length) {
+                <p role="status" class="text-xs text-stone-700">
+                  Bereits vorhanden:
+                  @for (m of attrMatches(); track m.fieldType) {
+                    {{ m.hint }}{{ $last ? '.' : '; ' }}
+                  }
+                  @if (attrTypeDiffers()) {
+                    Der gewählte Feldtyp weicht davon ab.
+                  }
+                </p>
+              }
               <p class="text-xs text-stone-500">
                 Neu hinzugefügte Spalten sind bei bestehenden Einträgen dieser Art zunächst leer und
                 können beim Bearbeiten ergänzt werden.

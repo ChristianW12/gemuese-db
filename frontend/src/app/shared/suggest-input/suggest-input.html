@@ -1,0 +1,51 @@
+<div class="relative">
+  <input
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    aria-autocomplete="list"
+    [attr.id]="inputId()"
+    [attr.aria-label]="ariaLabel()"
+    [attr.aria-expanded]="open() && options().length > 0"
+    [attr.aria-controls]="listId"
+    [attr.aria-activedescendant]="
+      open() && options()[activeIndex()] ? optionId(activeIndex()) : null
+    "
+    [attr.maxlength]="maxLength()"
+    [attr.inputmode]="inputMode()"
+    [placeholder]="placeholder()"
+    [value]="value()"
+    (input)="onInput($any($event.target).value)"
+    (keydown)="onKeydown($event)"
+    (focus)="show()"
+    (blur)="close()"
+    class="w-full rounded-md border border-stone-300 bg-white text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+    [class]="padding()"
+  />
+
+  @if (open() && options().length > 0) {
+    <ul
+      [id]="listId"
+      role="listbox"
+      class="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 text-sm shadow-sm"
+    >
+      @for (option of options(); track $index; let i = $index) {
+        <!-- mousedown + preventDefault keeps the focus, so blur does not interfere -->
+        <li
+          [id]="optionId(i)"
+          role="option"
+          [attr.aria-selected]="activeIndex() === i"
+          (mousedown)="$event.preventDefault(); choose(option)"
+          (mousemove)="activeIndex.set(i)"
+          class="flex cursor-pointer items-baseline justify-between gap-3 px-3 py-1.5"
+          [class.bg-stone-100]="activeIndex() === i"
+        >
+          <span class="min-w-0 truncate text-stone-900">{{ option.name }}</span>
+          @if (option.hint) {
+            <span class="min-w-0 truncate text-xs text-stone-500">{{ option.hint }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>

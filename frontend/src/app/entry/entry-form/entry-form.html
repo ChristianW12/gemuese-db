@@ -87,9 +87,9 @@
                       <app-combobox
                         [label]="a.name"
                         [placeholder]="a.name + ' suchen'"
-                        [items]="a.options ?? []"
+                        [items]="optionItems()[a.id] ?? []"
                         [value]="values().options[a.id] ?? null"
-                        (valueChange)="setOption(a.id, $event)"
+                        (valueChange)="chooseOption(a.id, $event)"
                         (create)="createOption(a.id, $event)"
                       />
                     }
@@ -110,6 +110,27 @@
                         <option value="0" [selected]="values().text[a.id] === '0'">Nein</option>
                       </select>
                     }
+                    @case (FieldType.FieldMonths) {
+                      <app-month-picker
+                        [label]="a.name"
+                        [value]="values().text[a.id] ?? ''"
+                        (valueChange)="setText(a.id, $event)"
+                      />
+                    }
+                    @case (FieldType.FieldDate) {
+                      <label
+                        [for]="fieldId"
+                        class="mb-1 block text-sm font-medium text-stone-700"
+                        >{{ a.name }}</label
+                      >
+                      <input
+                        [id]="fieldId"
+                        type="date"
+                        [value]="values().text[a.id] ?? ''"
+                        (input)="setText(a.id, $any($event.target).value)"
+                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                      />
+                    }
                     @default {
                       <label
                         [for]="fieldId"
@@ -118,23 +139,14 @@
                       >
                       <!-- Numbers use a text field: type="number" would report invalid input
                            as empty, and the backend accepts both "12,5" and "12.5". -->
-                      <input
-                        [id]="fieldId"
-                        [type]="a.fieldType === FieldType.FieldDate ? 'date' : 'text'"
-                        [attr.inputmode]="a.fieldType === FieldType.FieldNumber ? 'decimal' : null"
-                        [attr.placeholder]="
-                          a.fieldType === FieldType.FieldNumber ? 'z. B. 12,5' : null
-                        "
-                        [attr.maxlength]="
-                          a.fieldType === FieldType.FieldText
-                            ? 1000
-                            : a.fieldType === FieldType.FieldNumber
-                              ? 50
-                              : null
-                        "
+                      <app-suggest-input
+                        [inputId]="fieldId"
+                        [inputMode]="a.fieldType === FieldType.FieldNumber ? 'decimal' : null"
+                        [placeholder]="a.fieldType === FieldType.FieldNumber ? 'z. B. 12,5' : ''"
+                        [maxLength]="a.fieldType === FieldType.FieldNumber ? 50 : 1000"
+                        [suggestions]="textSuggestions()[a.id] ?? []"
                         [value]="values().text[a.id] ?? ''"
-                        (input)="setText(a.id, $any($event.target).value)"
-                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                        (valueChange)="setText(a.id, $event)"
                       />
                     }
                   }

@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, input, signal, viewChild } from '@
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { errorMessage } from '../../shared/errors';
 import { formatNumber } from '../../shared/format';
+import { Suggestion, SuggestInput } from '../../shared/suggest-input/suggest-input';
+import { knownAttributes, nameKey, optionNamesOfOtherTypes, usageText } from '../known-attributes';
 import { attributeDeleteText, filledText, typeInUseText } from '../schema-messages';
 import {
   Attribute,
@@ -11,6 +13,11 @@ import {
   Option,
   SchemaService,
 } from '../schema.service';
+
+/** A column of another type offered as name for a new column. */
+interface AttributeSuggestion extends Suggestion {
+  fieldType: FieldType;
+}
 
 /** What is currently renamed inline; only one field at a time. */
 interface Editing {
@@ -25,7 +32,7 @@ interface Editing {
  */
 @Component({
   selector: 'app-schema-page',
-  imports: [ConfirmDialog],
+  imports: [ConfirmDialog, SuggestInput],
   templateUrl: './schema-page.html',
 })
 export class SchemaPage implements OnInit {
@@ -60,6 +67,46 @@ export class SchemaPage implements OnInit {
   protected readonly newAttrName = signal('');
   protected readonly newAttrType = signal<FieldType>(FieldType.FieldSelect);
   protected readonly newOptionNames = signal<Record<number, string>>({});
+
+  /** Columns of all types, the overall list a new column is checked against. */
+  private readonly known = computed(() => knownAttributes(this.types()));
+
+  /** Columns of other types that the selected type does not have yet. */
+  protected readonly attrSuggestions = computed<AttributeSuggestion[]>(() => {
+    const own = new Set((this.selected()?.attributes ?? []).map((a) => nameKey(a.name)));
+    return this.known()
+      .filter((k) => !own.has(nameKey(k.name)))
+      .map((k) => ({ name: k.name, hint: usageText(k), fieldType: k.fieldType }));
+  });
+
+  /** The selected type already has a column with the typed name. */
+  protected readonly attrExists = computed(() => {
+    const key = nameKey(this.newAttrName());
+    return (this.selected()?.attributes ?? []).some((a) => nameKey(a.name) === key);
+  });
+
+  /** Columns of other types with exactly the typed name. */
+  protected readonly attrMatches = computed(() => {
+    const key = nameKey(this.newAttrName());
+    return this.attrSuggestions().filter((s) => nameKey(s.name) === key);
+  });
+
+  /** The typed name is known, but only with another field type. */
+  protected readonly attrTypeDiffers = computed(
+    () =>
+      this.attrMatches().length > 0 &&
+      !this.attrMatches().some((s) => s.fieldType === this.newAttrType()),
+  );
+
+  /** Values of equally named select columns of other types, by column id. */
+  protected readonly optionSuggestions = computed(() => {
+    const byId: Record<number, Suggestion[]> = {};
+    for (const a of this.selected()?.attributes ?? []) {
+      if (a.fieldType !== FieldType.FieldSelect) continue;
+      byId[a.id] = optionNamesOfOtherTypes(this.types(), a).map((name) => ({ name }));
+    }
+    return byId;
+  });
 
   protected readonly editing = signal<Editing | null>(null);
   /** Select columns whose options are expanded. */
@@ -117,14 +164,21 @@ export class SchemaPage implements OnInit {
   protected async addAttribute(event: Event): Promise<void> {
     event.preventDefault();
     const t = this.selected();
-    const name = this.newAttrName().trim();
-    if (!t || !name) return;
+    if (!t || !this.newAttrName().trim() || this.attrExists()) return;
+    // Use the known spelling, so "farbe" does not become a second "Farbe".
+    const name = this.attrMatches()[0]?.name ?? this.newAttrName().trim();
     await this.run(async () => {
       const a = await this.schema.createAttribute(t.id, name, this.newAttrType());
       this.newAttrName.set('');
       // A new select column needs options, so it opens right away.
       if (a.fieldType === FieldType.FieldSelect) this.toggleExpanded(a.id, true);
     });
+  }
+
+  /** A chosen name also sets the field type the column has in the other types. */
+  protected pickAttribute(suggestion: Suggestion): void {
+    const match = this.attrSuggestions().find((s) => s === suggestion);
+    if (match) this.newAttrType.set(match.fieldType);
   }
 
   /** Moves a column one position up (-1) or down (+1). */
@@ -158,10 +212,16 @@ export class SchemaPage implements OnInit {
     this.newOptionNames.update((n) => ({ ...n, [attributeId]: name }));
   }
 
+  /** The column already has the value typed into its "Auswahlwert hinzufügen" field. */
+  protected optionExists(a: Attribute): boolean {
+    const key = nameKey(this.newOptionNames()[a.id] ?? '');
+    return (a.options ?? []).some((o) => nameKey(o.name) === key);
+  }
+
   protected async addOption(event: Event, a: Attribute): Promise<void> {
     event.preventDefault();
     const name = (this.newOptionNames()[a.id] ?? '').trim();
-    if (!name) return;
+    if (!name || this.optionExists(a)) return;
     await this.run(async () => {
       await this.schema.createOption(a.id, name);
       this.setNewOptionName(a.id, '');

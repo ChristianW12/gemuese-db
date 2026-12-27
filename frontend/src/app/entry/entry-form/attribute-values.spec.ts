@@ -1,6 +1,12 @@
 import type { Attribute } from '../../schema/schema.service';
-import type { Entry } from '../entry.service';
-import { hasFilledValues, toValueInputs, valuesFromEntry } from './attribute-values';
+import type { Entry, Summary } from '../entry.service';
+import {
+  hasFilledValues,
+  suggestionKey,
+  toValueInputs,
+  valuesFromEntry,
+  valueSuggestions,
+} from './attribute-values';
 
 // The field types are compared as strings, so plain values are enough here.
 const color = {
@@ -54,6 +60,23 @@ describe('attribute-values', () => {
     ] as Entry['attributes']);
     expect(valuesFromEntry(e).options[1]).toBeNull();
     expect(hasFilledValues(e)).toBe(false);
+  });
+
+  it('collects different text and number values across all types', () => {
+    const value = (name: string, fieldType: string, v: string) => ({
+      attributes: [{ attributeId: 1, name, fieldType, value: v, optionId: null }],
+    });
+    const found = valueSuggestions([
+      value('Höhe', 'number', '1.5'),
+      value('höhe', 'number', '1.5'),
+      value('Höhe', 'text', 'hoch'),
+      value('Farbe', 'select', 'Rot'),
+    ] as unknown as Summary[]);
+    expect(found.get(suggestionKey(height))).toEqual([{ name: '1,5' }]);
+    expect(found.get(suggestionKey({ name: 'Höhe', fieldType: 'text' }))).toEqual([
+      { name: 'hoch' },
+    ]);
+    expect(found.has(suggestionKey(color))).toBe(false);
   });
 
   it('sends one value per attribute of the current type only', () => {

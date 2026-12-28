@@ -1,10 +1,24 @@
-import { Component, ElementRef, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  Renderer2,
+  afterNextRender,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 /** A single action inside a popup context menu. */
 export interface PopupMenuItem {
   label: string;
   action: () => void;
 }
+
+/** Smallest distance between the menu and the edge of the window. */
+const MARGIN_PX = 8;
 
 /**
  * Reusable floating context menu positioned at cursor coordinates.
@@ -13,12 +27,11 @@ export interface PopupMenuItem {
 @Component({
   selector: 'app-popup-menu',
   host: {
-    '(document:click)': 'onDocumentClick($event)',
+    '(document:click)': 'closeOutside($event)',
     '(document:keydown)': 'onKeydown($event)',
     '(window:blur)': 'close()',
     '(window:resize)': 'close()',
-    '(window:wheel)': 'onWheel($event)',
-    '(document:scroll)': 'onScroll($event)',
+    '(window:wheel)': 'closeOutside($event)',
   },
   template: `
     @if (isOpen() && items().length) {
@@ -52,17 +65,38 @@ export class PopupMenu {
   protected readonly pos = signal({ x: 0, y: 0 });
   protected readonly activeIndex = signal(-1);
 
+  private readonly injector = inject(Injector);
   private readonly menuEl = viewChild<ElementRef<HTMLElement>>('menuEl');
 
+  constructor() {
+    // The capture phase is needed because scroll events of elements do not bubble
+    // and the element that opens the menu may stop its contextmenu event.
+    const renderer = inject(Renderer2);
+    const destroyRef = inject(DestroyRef);
+    for (const event of ['scroll', 'contextmenu']) {
+      const close = (e: Event) => this.closeOutside(e);
+      destroyRef.onDestroy(renderer.listen('document', event, close, { capture: true }));
+    }
+  }
+
   open(x: number, y: number): void {
-    const padding = 8;
-    const estWidth = 190;
-    const estHeight = this.items().length * 36 + 16;
-    const clampedX = Math.max(padding, Math.min(x, window.innerWidth - estWidth));
-    const clampedY = Math.max(padding, Math.min(y, window.innerHeight - estHeight));
-    this.pos.set({ x: clampedX, y: clampedY });
+    this.pos.set({ x, y });
     this.activeIndex.set(0);
     this.isOpen.set(true);
+    // The items may change together with opening, so the size is only known after rendering.
+    afterNextRender(() => this.moveInsideWindow(), { injector: this.injector });
+  }
+
+  /** Moves the menu so that nothing is cut off at the right or bottom edge. */
+  private moveInsideWindow(): void {
+    const menu = this.menuEl()?.nativeElement;
+    if (!menu) return;
+    const maxX = window.innerWidth - menu.offsetWidth - MARGIN_PX;
+    const maxY = window.innerHeight - menu.offsetHeight - MARGIN_PX;
+    this.pos.update(({ x, y }) => ({
+      x: Math.max(MARGIN_PX, Math.min(x, maxX)),
+      y: Math.max(MARGIN_PX, Math.min(y, maxY)),
+    }));
   }
 
   close(): void {
@@ -76,7 +110,8 @@ export class PopupMenu {
     item.action();
   }
 
-  protected onDocumentClick(event: MouseEvent): void {
+  /** Closes the menu when something happens outside of it. */
+  protected closeOutside(event: Event): void {
     if (!this.isOpen()) return;
     const el = this.menuEl()?.nativeElement;
     if (el && !event.composedPath().includes(el)) {
@@ -110,22 +145,6 @@ export class PopupMenu {
         }
         break;
       }
-    }
-  }
-
-  protected onWheel(event: Event): void {
-    if (!this.isOpen()) return;
-    const el = this.menuEl()?.nativeElement;
-    if (el && !event.composedPath().includes(el)) {
-      this.close();
-    }
-  }
-
-  protected onScroll(event: Event): void {
-    if (!this.isOpen()) return;
-    const el = this.menuEl()?.nativeElement;
-    if (el && !event.composedPath().includes(el)) {
-      this.close();
     }
   }
 }

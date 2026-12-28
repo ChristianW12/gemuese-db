@@ -10,9 +10,13 @@ Dieses Dokument beschreibt alle Seiten und wiederverwendbaren Komponenten der Ob
 - **Verbundene Services:** Angular `Router` (`RouterLink`, `RouterLinkActive`), `UpdateService`
 
 ### Aufbau und Bedienelemente
-Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fensterrand sichtbar; darunter rendert `<router-outlet />` die jeweils aktive Seite.
+Die Anwendung nutzt eine feste Fenster-Shell (`h-screen overflow-hidden flex flex-col`; im A4-Druck zurückgesetzt auf `block`/`auto`/`visible`). Die Kopfleiste (`<app-header />`) bleibt strukturell oben stehen, darunter füllt `<main>` den restlichen Bereich und jede Seite verwaltet ihre eigenen Scroll-Panes mit `overscroll-behavior: contain` und fixierten Toolbars.
 
-**Breite:** `<main>` ist nicht begrenzt (`w-full px-6 py-8`), weil die App meist maximiert genutzt wird. Jede Seite legt ihre Breite selbst fest: Die Kartenübersicht nutzt die volle Breite, „Arten & Schema“ höchstens `max-w-[1600px]`, die Detailansicht `max-w-6xl` und das Formular `max-w-3xl`, jeweils zentriert.
+Im Dokument selbst ist kein Scrollen aktiv (`html, body { overflow: hidden; overscroll-behavior: none }`). Textmarkierung ist auf UI-Chrom deaktiviert (`select-none`) und in Eingabefeldern sowie Inhaltsbereichen der Detailansicht/Fehlermeldungen aktiviert. `desktop-behavior.ts` unterdrückt typische Browser-Aktionen (`F5`, `Ctrl+R`, `Ctrl+F`, `Ctrl+P`, `Ctrl+S`, Zoom, `Ctrl+Mausrad`, Mittelklick-Autoscroll, `Ctrl/Shift+Klick` auf Links, Drag-Ghost auf `<a>`/`<img>` und Mausrad-Änderungen bei fokussierten `type="number"`-Feldern).
+
+Tastaturkürzel: `Ctrl+N` öffnet „Neuer Eintrag“, `Ctrl+F`/`Ctrl+K` fokussiert die Suche auf „Alle Einträge“ und „Etiketten drucken“, `Escape` leert/verlässt die Suche, `Ctrl+S` speichert in Formularen (Eintrag, Bogenformat, Vorlage), `Ctrl+P` druckt auf der Druckseite und `←`/`→` blättert Bilder in der Detailansicht.
+
+In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts der optionale Update-Bereich sowie **Neuer Eintrag**. Unten rechts blendet `<app-toast-container />` (über `ToastService`) nach dem Speichern, Anlegen, Umbenennen oder Löschen kurze Rückmeldungen ein, die auch einen Seitenwechsel überleben. „Speichern“-Buttons in Formularen bleiben ausgegraut, bis tatsächlich Änderungen vorliegen.
 
 | Element in der Kopfleiste | Typ | Aktion & Logik |
 |---|---|---|
@@ -33,8 +37,10 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - **Verbundene Services:** `EntryService` (`list()`), `SchemaService` (`types`, `load()`), Hilfsfunktionen `fuzzyFilter` und `formatNumber`
 
 ### Layout
-- Oben über die volle Breite: Überschrift mit Trefferzahl, Suchfeld und (nur unterhalb `lg`) der Button „Filter“.
-- Darunter ab `lg` zwei Spalten: links die Filter-Seitenleiste (`w-64`, `sticky top-20`, bei Bedarf eigener Scrollbereich), rechts Filter-Chips und Kartenraster.
+- Oben über die volle Breite eine fixierte Toolbar mit Überschrift/Trefferzahl („Alle Einträge 1.116“), Filter-Chips, Verfügbarkeits-Slider, Suchfeld (mit eigenem `×`-Button) und (nur unterhalb `lg`) dem Button „Filter“. Sie scrollt nicht mit.
+- Darunter ab `lg` zwei unabhängig scrollende Panes: links die angedockte Filter-Seitenleiste (`w-64`, `overscroll-contain`), rechts das Kartenraster (`scrollbar-gutter: stable`). Die Scrollposition bleibt in `EntryListState` erhalten und wird bei Such-/Filteränderungen auf 0 gesetzt.
+- Unterhalb `lg` öffnet der Button „Filter“ die Seitenleiste als Overlay über dem Raster.
+- Ein Rechtsklick auf eine Eintragskarte öffnet das Kontextmenü (`PopupMenu`) mit „Öffnen“, „Bearbeiten“ und „Etikett drucken“.
 - Das Kartenraster nutzt `grid-cols-[repeat(auto-fill,minmax(200px,1fr))]` und zeigt so viele Spalten, wie in die verfügbare Breite passen (im Vollbild 6 bis 10).
 
 ### Funktionsweise & interne Logik
@@ -81,6 +87,9 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
   - Jedes in diesem Formular frisch importierte Bild landet sofort als Kopie im Backend (`entry_id = NULL`), und seine ID wird im `Set` `unsavedImageIds` gemerkt.
   - Beim erfolgreichen **Speichern** wird `unsavedImageIds` geleert (die Bilder gehören jetzt zum Eintrag).
   - Verlässt der Nutzer die Seite ohne Speichern (z. B. über **Abbrechen** oder die Kopfleiste), feuert der `DestroyRef.onDestroy`-Hook und ruft `ImageService.discard([...unsavedImageIds])` auf — die ungenutzten Bildkopien werden im Backend sofort wieder gelöscht.
+
+- **Verlassen mit Änderungen:** `canLeave()` prüft Änderungen gegen den Lade-/Speicherstand und öffnet ggf. den Bestätigungsdialog „Änderungen verwerfen?“.
+- **Layout:** Fixierte Toolbar oben, scrollbarer Mittelbereich, fixierte Aktionsleiste („Abbrechen“ / „Speichern“) unten.
 
 ### Felder, Buttons und deren Aktionen
 | Element | Was passiert bei Bedienung? |
@@ -135,8 +144,9 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 - **Zweck:** Generator für das dynamische Schema. Hier wird festgelegt, welche Obst-/Gemüse-Arten es gibt und welche Spalten (Attribute) die Einträge jeder Art haben.
 
 ### Layout
-- Ab `lg` zwei Spalten: links die Liste der Arten (`20rem`, `sticky`), rechts der Editor der gewählten Art. Ohne Auswahl ist die erste Art gewählt. Mit dem Query-Parameter `?art=<id>` (z. B. vom Formular aus) öffnet die Seite direkt diese Art.
-- Alle Fehler aus dem Backend (z. B. Dubletten, Wert noch in Verwendung) erscheinen in einer roten Box oben auf der Seite.
+- Fixierte Kopfzeile oben; darunter ab `lg` zwei getrennt scrollende Panes: links die angedockte Artenliste (`w-72`, Neuanlage fixiert unten), rechts der Editor der gewählten Art. Ohne Auswahl ist die erste Art gewählt. Mit dem Query-Parameter `?art=<id>` (z. B. vom Formular aus) öffnet die Seite direkt diese Art.
+- Inline-Umbenennen-Felder erhalten automatisch Fokus und Textmarkierung.
+- Alle Fehler aus dem Backend (z. B. Dubletten, Wert noch in Verwendung) erscheinen in einer roten Leiste direkt unter der Kopfzeile.
 
 ### Linke Spalte: Arten
 | Element | Aktion & Logik |
@@ -150,7 +160,7 @@ Die Kopfleiste (`<app-header />`) ist per `sticky top-0` immer am oberen Fenster
 | **Button „Umbenennen“** (Kopf) | Schaltet den Namen in ein Inline-Formular um. **Speichern** / `Enter` ruft `renameType` auf, **Abbrechen** / `Escape` verwirft. |
 | **Button „Art löschen“** | Nur aktiv, wenn die Art keine Einträge hat. Sonst ausgegraut, mit Hinweis „„…“ wird noch von N Einträgen verwendet und kann daher nicht gelöscht werden.“ Ohne Einträge folgt eine Rückfrage, danach `deleteType` (die Spalten der Art werden mitgelöscht). |
 | **Spaltenliste** | Jede Spalte zeigt Name, Feldtyp (z. B. „Auswahl“) und wie oft sie ausgefüllt ist („bei 480 von 612 Einträgen ausgefüllt“). |
-| **Buttons ↑ / ↓** | Verschieben die Spalte um eine Position (`reorderAttributes` mit der neuen Reihenfolge aller Spalten). Die Reihenfolge gilt im Formular, in der Detailansicht und in der Filter-Seitenleiste. |
+| **Drag-Griff & ↑ / ↓** | Verschieben die Spalte per Drag-and-Drop (6-Punkte-Griff, auch per Pfeiltasten bei Fokus) oder über die bei Hover/Fokus eingeblendeten Pfeile ↑ / ↓ (`reorderAttributes` mit der neuen Reihenfolge aller Spalten). Die Reihenfolge gilt im Formular, in der Detailansicht und in der Filter-Seitenleiste. |
 | **Button „Auswahlwerte (N)“** | Nur bei Auswahl-Spalten. Klappt die Liste der Auswahlwerte auf oder zu. |
 | **Button „Umbenennen“** (Spalte) | Inline-Umbenennen wie bei der Art (`renameAttribute`). Der Feldtyp lässt sich nicht nachträglich ändern. |
 | **Button „Löschen“** (Spalte) | Öffnet die Rückfrage mit einem Text je nach Füllstand (`attributeDeleteText`): bei ausgefüllten Werten „Diese Spalte ist bei 480 von 612 „Tomate“-Einträgen ausgefüllt. Beim Löschen gehen diese gespeicherten Werte unwiderruflich verloren.“, bei leerer Spalte nur „Die Spalte wird aus „Tomate“ entfernt.“ Nach Bestätigung `deleteAttribute`. |
@@ -192,7 +202,7 @@ Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder
 | **Cover-Bild** | Position (kein Bild, links, rechts, über dem Text), Größe in mm und „Ausblenden, wenn nicht vorhanden“. Mit Cover zusätzlich „Kleine Bilder darunter“ (Keine, 1 bis 5) und „Größe klein (mm)“ (4 bis 30 mm). Ein Hinweis erscheint, wenn Cover oder kleine Bilder verkleinert werden (`imageLayout`). |
 | **Felder hinzufügen** | Buttons für feste Felder, freien Text und Spalten. Bereits verwendete Felder verschwinden aus der Auswahl. |
 | **Schalter „Nur Felder, die alle gewählten Arten haben“** | Blendet Spalten aus, die nicht jede gewählte Art hat, und nennt deren Zahl. |
-| **Feldliste** | Reihenfolge (↑ / ↓), Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
+| **Feldliste** | Reihenfolge per Drag-and-Drop-Griff (auch Pfeiltasten bei Fokus) sowie ↑ / ↓ bei Hover/Fokus, Entfernen, Schriftgröße, Fett, Ausrichtung, maximale Zeilen, „Feldname anzeigen“. |
 | **Schalter „Ausblenden, wenn nicht vorhanden“** | Je Feld, nur bei Nummer, Beschreibung und Spalten. An: Die folgenden Felder rücken nach. Aus: Die Zeile zeigt „–“. |
 | **Vorschau** | Vergrößertes Etikett und der ganze Bogen. Der Beispiel-Eintrag wird per Fuzzy-Suche gewählt (`Combobox` ohne Neuanlage). Ohne passenden Eintrag erscheinen Beispielwerte. Ist zu wenig Höhe frei, steht darunter eine Warnung. |
 | **Speichern** | Legt die Vorlage an oder ändert sie, schreibt die geänderten Standard-Zuordnungen und kehrt zur Liste zurück. |

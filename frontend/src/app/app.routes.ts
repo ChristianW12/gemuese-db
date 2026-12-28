@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import type { EntryForm } from './entry/entry-form/entry-form';
+import type { SheetFormatPage } from './label/sheet-format-page/sheet-format-page';
 import type { TemplateBuilder } from './label/template-builder/template-builder';
 
 /** Asks before unsaved changes of a label template are lost. */
@@ -7,6 +8,9 @@ const confirmLeave = (page: TemplateBuilder) => page.canLeave();
 
 /** Asks before unsaved changes of an entry form are lost. */
 const confirmLeaveEntry = (page: EntryForm) => page.canLeave();
+
+/** Asks before unsaved changes of a sheet format are lost. */
+const confirmLeaveFormat = (page: SheetFormatPage) => page.canLeave();
 
 // Pages are loaded lazily, so the app only loads the code of the page being shown.
 export const routes: Routes = [
@@ -48,6 +52,7 @@ export const routes: Routes = [
     // The fixed paths must come before ":id".
     path: 'etiketten/formate',
     title: 'Bogenformate',
+    canDeactivate: [confirmLeaveFormat],
     loadComponent: () =>
       import('./label/sheet-format-page/sheet-format-page').then((m) => m.SheetFormatPage),
   },

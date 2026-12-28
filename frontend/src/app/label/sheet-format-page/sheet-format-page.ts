@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { delayedLoading } from '../../shared/delayed-loading';
@@ -98,6 +98,9 @@ export class SheetFormatPage implements OnInit {
     new Array<null>(labelsPerPage(this.grid())).fill(null),
   ]);
 
+  private readonly leaveDialog = viewChild.required<ConfirmDialog>('leaveDialog');
+  private answerLeave: ((leave: boolean) => void) | null = null;
+
   async ngOnInit(): Promise<void> {
     try {
       await this.labels.load();
@@ -111,7 +114,14 @@ export class SheetFormatPage implements OnInit {
     }
   }
 
-  protected select(f: SheetFormat): void {
+  /** Opens another format, or an empty form for null. Asks first if there are unsaved changes. */
+  protected async open(f: SheetFormat | null): Promise<void> {
+    if (!(await this.canLeave())) return;
+    if (f) this.select(f);
+    else this.startNew();
+  }
+
+  private select(f: SheetFormat): void {
     this.selected.set(f);
     this.name.set(f.name);
     this.texts.set(this.toTexts(f));
@@ -121,7 +131,7 @@ export class SheetFormatPage implements OnInit {
     this.ready.set(true);
   }
 
-  protected startNew(): void {
+  private startNew(): void {
     this.selected.set(null);
     this.name.set('');
     this.texts.set(this.toTexts(NEW_GRID));
@@ -189,6 +199,21 @@ export class SheetFormatPage implements OnInit {
     } catch (err) {
       this.error.set(errorMessage(err));
     }
+  }
+
+  /** Called by the router and by open() before leaving; asks if there are unsaved changes. */
+  canLeave(): boolean | Promise<boolean> {
+    if (!this.dirty()) return true;
+    this.answerLeave?.(false); // a second navigation while the dialog is open
+    return new Promise<boolean>((resolve) => {
+      this.answerLeave = resolve;
+      this.leaveDialog().show();
+    });
+  }
+
+  protected leave(confirmed: boolean): void {
+    this.answerLeave?.(confirmed);
+    this.answerLeave = null;
   }
 
   private toTexts(grid: SheetGrid): Record<Measure, string> {

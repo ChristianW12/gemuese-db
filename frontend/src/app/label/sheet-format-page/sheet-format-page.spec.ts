@@ -38,7 +38,7 @@ describe('SheetFormatPage', () => {
       el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
       await update();
     };
-    return { el, labels, update, button, type, submit };
+    return { page: fixture.componentInstance, el, labels, update, button, type, submit };
   }
 
   it('edits a format and accepts a decimal comma', async () => {
@@ -97,6 +97,66 @@ describe('SheetFormatPage', () => {
     button('Zum Ausschneiden').click();
     await update();
     expect(button('Löschen').disabled).toBe(false);
+  });
+
+  describe('with unsaved changes', () => {
+    beforeEach(() => {
+      // jsdom may not implement the methods of <dialog>.
+      HTMLDialogElement.prototype.showModal = vi.fn();
+      // In browsers the close event follows after the click handler.
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+        queueMicrotask(() => this.dispatchEvent(new Event('close')));
+      });
+    });
+
+    /** Changes the name of the first format and returns a helper to answer the dialog. */
+    async function renderChanged() {
+      const page = await render();
+      const nameField = page.el.querySelector<HTMLInputElement>('#format-name')!;
+      const answer = async (text: 'Abbrechen' | 'Verwerfen') => {
+        const dialog = [...page.el.querySelectorAll('dialog')].find((d) =>
+          d.textContent?.includes('Änderungen verwerfen?'),
+        )!;
+        [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click();
+        await page.update();
+      };
+      await page.type('name', 'Entwurf');
+      return { ...page, nameField, answer };
+    }
+
+    it.each([
+      ['Zum Ausschneiden', 'Zum Ausschneiden'],
+      ['Neues Format', ''],
+    ])('asks before opening "%s"', async (target, expectedName) => {
+      const { update, button, nameField, answer } = await renderChanged();
+      button(target).click();
+      await update();
+      expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
+      await answer('Abbrechen');
+      expect(nameField.value).toBe('Entwurf');
+
+      button(target).click();
+      await update();
+      await answer('Verwerfen');
+      expect(nameField.value).toBe(expectedName);
+    });
+
+    it('asks before leaving the page', async () => {
+      const { page, answer } = await renderChanged();
+      const stay = page.canLeave();
+      await answer('Abbrechen');
+      expect(await stay).toBe(false);
+
+      const leave = page.canLeave();
+      await answer('Verwerfen');
+      expect(await leave).toBe(true);
+    });
+
+    it('does not ask after saving', async () => {
+      const { page, submit } = await renderChanged();
+      await submit();
+      expect(page.canLeave()).toBe(true);
+    });
   });
 
   it('keeps Save disabled until changed and shows a toast after saving', async () => {

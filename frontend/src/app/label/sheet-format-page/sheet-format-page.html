@@ -45,7 +45,7 @@
           <li>
             <button
               type="button"
-              (click)="select(f)"
+              (click)="open(f)"
               [attr.aria-current]="selected()?.id === f.id ? 'true' : null"
               class="w-full px-4 py-1.5 text-left"
               [class]="
@@ -64,7 +64,7 @@
       <div class="shrink-0 border-t border-stone-200 p-3">
         <button
           type="button"
-          (click)="startNew()"
+          (click)="open(null)"
           class="w-full rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
         >
           Neues Format
@@ -196,4 +196,13 @@
   title="Bogenformat löschen?"
   [message]="'„' + (selected()?.name ?? '') + '“ wird endgültig gelöscht.'"
   (confirmed)="delete()"
+/>
+
+<app-confirm-dialog
+  #leaveDialog
+  title="Änderungen verwerfen?"
+  message="Das Bogenformat hat Änderungen, die noch nicht gespeichert sind."
+  confirmLabel="Verwerfen"
+  (confirmed)="leave(true)"
+  (closed)="leave(false)"
 />

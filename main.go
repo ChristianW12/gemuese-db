@@ -132,12 +132,13 @@ func showUpdateRequired() {
 	app := application.New(application.Options{Name: "gemuese-db"})
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		// Show blocks until the user closes the dialog.
-		app.Dialog.Error().
+		dialog := app.Dialog.Error().
 			SetTitle("Gemüse-DB").
-			SetMessage("Die Datenbank stammt aus einer neueren Version. Bitte die App aktualisieren.").
-			Show()
-		app.Quit()
+			SetMessage("Die Datenbank stammt aus einer neueren Version. Bitte die App aktualisieren.")
+		// The button quits the app, because on Linux Show returns while the dialog
+		// is still open. As cancel button it also covers closing the window.
+		dialog.AddButton("OK").SetAsDefault().SetAsCancel().OnClick(app.Quit)
+		dialog.Show()
 	})
 
 	if err := app.Run(); err != nil {

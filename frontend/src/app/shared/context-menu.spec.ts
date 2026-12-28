@@ -1,5 +1,17 @@
 import { restrictContextMenu } from './context-menu';
 
+/**
+ * Handles right-clicks on the element like the app does. The event stops there, because
+ * other specs may have loaded the Wails runtime: its listener on window needs layout
+ * functions that jsdom does not have.
+ */
+function listen(element: HTMLElement): void {
+  element.addEventListener('contextmenu', (event) => {
+    restrictContextMenu(event);
+    event.stopPropagation();
+  });
+}
+
 describe('restrictContextMenu', () => {
   afterEach(() => {
     window.getSelection()?.removeAllRanges();
@@ -12,7 +24,7 @@ describe('restrictContextMenu', () => {
     document.body.appendChild(host);
     try {
       const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-      host.addEventListener('contextmenu', restrictContextMenu);
+      listen(host);
       host.firstElementChild!.dispatchEvent(event);
       return event.defaultPrevented;
     } finally {
@@ -37,7 +49,7 @@ describe('restrictContextMenu', () => {
     const host = document.createElement('p');
     host.textContent = 'Kopierbarer Text';
     document.body.appendChild(host);
-    host.addEventListener('contextmenu', restrictContextMenu);
+    listen(host);
     try {
       const range = document.createRange();
       range.selectNodeContents(host);

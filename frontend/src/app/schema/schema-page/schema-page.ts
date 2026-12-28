@@ -1,8 +1,24 @@
-import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
+import { delayedLoading } from '../../shared/delayed-loading';
+import { DragReorder, moveItem } from '../../shared/drag-reorder';
 import { errorMessage } from '../../shared/errors';
+import { keepFocus } from '../../shared/focus';
 import { formatNumber } from '../../shared/format';
 import { Suggestion, SuggestInput } from '../../shared/suggest-input/suggest-input';
+import { ToastService } from '../../shared/toast/toast.service';
 import { knownAttributes, nameKey, optionNamesOfOtherTypes, usageText } from '../known-attributes';
 import { attributeDeleteText, filledText, typeInUseText } from '../schema-messages';
 import {
@@ -24,6 +40,7 @@ interface Editing {
   kind: 'type' | 'attribute' | 'option';
   id: number;
   name: string;
+  originalName: string;
 }
 
 /**
@@ -34,12 +51,18 @@ interface Editing {
   selector: 'app-schema-page',
   imports: [ConfirmDialog, SuggestInput],
   templateUrl: './schema-page.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden',
+  },
 })
 export class SchemaPage implements OnInit {
   /** Query parameter ?art=<id>, e.g. from the entry form: the type to open first. */
   readonly art = input<string>();
 
   private readonly schema = inject(SchemaService);
+  private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly types = this.schema.types;
   protected readonly fieldTypes = FIELD_TYPES;
@@ -49,6 +72,7 @@ export class SchemaPage implements OnInit {
   protected readonly filledText = filledText;
 
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly error = signal('');
 
   /** The type edited on the right; defaults to the first type. */
@@ -109,14 +133,35 @@ export class SchemaPage implements OnInit {
   });
 
   protected readonly editing = signal<Editing | null>(null);
+  protected readonly editUnchanged = computed(() => {
+    const e = this.editing();
+    return !e || !e.name.trim() || e.name.trim() === e.originalName.trim();
+  });
   /** Select columns whose options are expanded. */
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
+
+  private readonly editInput = viewChild<ElementRef<HTMLInputElement>>('editInput');
+  protected readonly drag = new DragReorder();
+  /** A new column order is being saved; until then further moves are ignored. */
+  private reordering = false;
 
   // Shared confirmation dialog: text and the action to run on confirm.
   private readonly confirmDialog = viewChild.required<ConfirmDialog>('confirmDialog');
   protected readonly confirmTitle = signal('');
   protected readonly confirmMessage = signal('');
   private confirmAction: (() => Promise<void>) | null = null;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.drag.cancel());
+    // Focus and select text whenever an inline rename field appears.
+    effect(() => {
+      const input = this.editInput()?.nativeElement;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     // An unknown id falls back to the first type via `selected`.
@@ -137,6 +182,7 @@ export class SchemaPage implements OnInit {
       const t = await this.schema.createType(name);
       this.newTypeName.set('');
       this.selectedId.set(t.id);
+      this.toast.show(`Art „${t.name}“ angelegt`);
     });
   }
 
@@ -155,6 +201,7 @@ export class SchemaPage implements OnInit {
       async () => {
         await this.schema.deleteType(t.id);
         this.selectedId.set(null);
+        this.toast.show(`Art „${t.name}“ gelöscht`);
       },
     );
   }
@@ -172,6 +219,11 @@ export class SchemaPage implements OnInit {
       this.newAttrName.set('');
       // A new select column needs options, so it opens right away.
       if (a.fieldType === FieldType.FieldSelect) this.toggleExpanded(a.id, true);
+      const typeLabel = this.fieldTypeLabel(a.fieldType);
+      this.toast.show(
+        `Spalte „${name}“ hinzugefügt`,
+        typeLabel ? `${t.name} · ${typeLabel}` : t.name,
+      );
     });
   }
 
@@ -182,21 +234,54 @@ export class SchemaPage implements OnInit {
   }
 
   /** Moves a column one position up (-1) or down (+1). */
-  protected async move(index: number, delta: -1 | 1): Promise<void> {
-    const t = this.selected();
-    if (!t) return;
-    const ids = (t.attributes ?? []).map((a) => a.id);
+  protected async move(id: number, delta: -1 | 1): Promise<void> {
+    const columns = this.selected()?.attributes ?? [];
+    const index = columns.findIndex((a) => a.id === id);
     const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
+    if (index < 0 || target < 0 || target >= columns.length) return;
+    await this.reorderAttribute(index, target);
+    // The page may have been left while saving.
+    if (!this.destroyRef.destroyed) keepFocus(this.injector);
+  }
+
+  /** Moves a column from one index to another (used by drag-and-drop). */
+  protected async reorderAttribute(from: number, to: number): Promise<void> {
+    const t = this.selected();
+    if (!t || this.reordering) return;
+    const ids = moveItem(
+      (t.attributes ?? []).map((a) => a.id),
+      from,
+      to,
+    );
+    this.reordering = true;
     await this.run(() => this.schema.reorderAttributes(t.id, ids));
+    this.reordering = false;
+  }
+
+  protected startDrag(event: PointerEvent, index: number, list: HTMLElement): void {
+    this.drag.start(event, index, list, (from, to) => {
+      void this.reorderAttribute(from, to);
+    });
+  }
+
+  protected onHandleKeydown(event: KeyboardEvent, id: number): void {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      void this.move(id, -1);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      void this.move(id, 1);
+    }
   }
 
   protected askDeleteAttribute(a: Attribute): void {
     const t = this.selected();
     if (!t) return;
     const text = attributeDeleteText(a.name, t.name, a.filledCount, t.entryCount);
-    this.askConfirm(text.title, text.message, () => this.schema.deleteAttribute(a.id));
+    this.askConfirm(text.title, text.message, async () => {
+      await this.schema.deleteAttribute(a.id);
+      this.toast.show(`Spalte „${a.name}“ gelöscht`, t.name);
+    });
   }
 
   protected toggleExpanded(id: number, open?: boolean): void {
@@ -225,18 +310,22 @@ export class SchemaPage implements OnInit {
     await this.run(async () => {
       await this.schema.createOption(a.id, name);
       this.setNewOptionName(a.id, '');
+      this.toast.show(`Auswahlwert „${name}“ hinzugefügt`, a.name);
     });
   }
 
   protected async deleteOption(o: Option): Promise<void> {
     // The backend refuses options still used by entries and explains why.
-    await this.run(() => this.schema.deleteOption(o.id));
+    await this.run(async () => {
+      await this.schema.deleteOption(o.id);
+      this.toast.show(`Auswahlwert „${o.name}“ gelöscht`);
+    });
   }
 
   // --- Inline rename ---
 
   protected startEdit(kind: Editing['kind'], id: number, name: string): void {
-    this.editing.set({ kind, id, name });
+    this.editing.set({ kind, id, name, originalName: name });
   }
 
   protected isEditing(kind: Editing['kind'], id: number): boolean {
@@ -251,11 +340,19 @@ export class SchemaPage implements OnInit {
   protected async saveEdit(event: Event): Promise<void> {
     event.preventDefault();
     const e = this.editing();
-    if (!e) return;
+    if (!e || this.editUnchanged()) return;
+    const trimmed = e.name.trim();
     await this.run(async () => {
-      if (e.kind === 'type') await this.schema.renameType(e.id, e.name);
-      else if (e.kind === 'attribute') await this.schema.renameAttribute(e.id, e.name);
-      else await this.schema.renameOption(e.id, e.name);
+      if (e.kind === 'type') {
+        await this.schema.renameType(e.id, trimmed);
+        this.toast.show(`Art in „${trimmed}“ umbenannt`);
+      } else if (e.kind === 'attribute') {
+        await this.schema.renameAttribute(e.id, trimmed);
+        this.toast.show(`Spalte in „${trimmed}“ umbenannt`, this.selected()?.name);
+      } else {
+        await this.schema.renameOption(e.id, trimmed);
+        this.toast.show(`Auswahlwert in „${trimmed}“ umbenannt`);
+      }
       this.editing.set(null);
     });
   }

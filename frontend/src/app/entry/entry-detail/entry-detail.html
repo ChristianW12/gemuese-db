@@ -1,17 +1,20 @@
-<!-- Centered container keeps image and text together on wide screens -->
-<div class="mx-auto max-w-6xl">
-  <a routerLink="/eintraege" class="text-sm text-stone-500 hover:text-stone-900"
-    >&larr; Alle Einträge</a
-  >
+<!-- Fixed top toolbar -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+  <div class="flex items-center justify-between gap-4">
+    <div class="flex min-w-0 items-center gap-3">
+      <a
+        routerLink="/eintraege"
+        class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+        >&larr; Alle Einträge</a
+      >
+      @if (entry(); as e) {
+        <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+        <h1 class="truncate select-text text-lg font-semibold text-stone-900">{{ e.name }}</h1>
+      }
+    </div>
 
-  @if (error()) {
-    <p class="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">{{ error() }}</p>
-  }
-
-  @if (entry(); as e) {
-    <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
-      <h1 class="text-2xl font-semibold text-stone-900">{{ e.name }}</h1>
-      <div class="flex gap-2">
+    @if (entry(); as e) {
+      <div class="flex shrink-0 items-center gap-2">
         <a
           routerLink="/etiketten/drucken"
           [queryParams]="{ eintrag: e.id }"
@@ -33,94 +36,111 @@
           Löschen
         </button>
       </div>
-    </div>
+    }
+  </div>
+</div>
 
-    <div class="mt-6 grid gap-8 lg:grid-cols-[3fr_2fr]">
-      <!-- Images -->
-      <div>
-        @if (selectedImage(); as img) {
-          <img
-            [src]="img.url"
-            alt=""
-            class="max-h-[32rem] w-full rounded-lg border border-stone-200 bg-stone-100 object-contain"
-          />
-        } @else {
-          <div
-            class="flex aspect-[4/3] items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-400"
-          >
-            Keine Bilder
-          </div>
-        }
+<!-- Scrollable content pane -->
+<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 [scrollbar-gutter:stable]">
+  <div class="mx-auto max-w-6xl">
+    @if (error()) {
+      <p role="alert" class="mb-6 select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+        {{ error() }}
+      </p>
+    }
 
-        @if ((e.images?.length ?? 0) > 1) {
-          <ul class="mt-3 flex flex-wrap gap-2">
-            @for (img of e.images; track img.id) {
-              <li>
-                <button
-                  type="button"
-                  (click)="selectedImageId.set(img.id)"
-                  [attr.aria-label]="'Bild ' + ($index + 1) + ' anzeigen'"
-                  class="block overflow-hidden rounded-md border-2"
-                  [class]="
-                    selectedImage()?.id === img.id ? 'border-green-700' : 'border-transparent'
-                  "
-                >
-                  <img [src]="img.url" alt="" class="h-16 w-16 object-cover" />
-                </button>
-              </li>
-            }
-          </ul>
-        }
-      </div>
-
-      <!-- Details -->
-      <div>
-        <!-- Fixed fields first, then all columns of the type in their order; empty ones show "–" -->
-        <dl class="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white text-sm">
-          <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Art</dt>
-            <dd class="text-right font-medium text-stone-900">{{ e.plantType.name }}</dd>
-          </div>
-          <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Nummer</dt>
-            <dd class="text-right text-stone-900">{{ e.number || '–' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500">Verfügbar</dt>
-            <dd class="flex items-center gap-2 text-right text-stone-900">
-              <app-availability-icon [available]="e.available" />
-              {{ e.available ? 'Ja' : 'Nein' }}
-            </dd>
-          </div>
-          @for (a of e.attributes ?? []; track a.attributeId) {
-            <div class="flex justify-between gap-4 px-4 py-3">
-              <dt class="text-stone-500">{{ a.name }}</dt>
-              <dd class="text-right text-stone-900">
-                {{ formatAttributeValue(a.fieldType, a.value) }}
-              </dd>
+    @if (entry(); as e) {
+      <div class="grid gap-8 lg:grid-cols-[3fr_2fr]">
+        <!-- Images -->
+        <div>
+          @if (selectedImage(); as img) {
+            <img
+              [src]="img.url"
+              alt=""
+              class="max-h-[32rem] w-full rounded-lg border border-stone-200 bg-stone-100 object-contain"
+            />
+          } @else {
+            <div
+              class="flex aspect-[4/3] items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-400"
+            >
+              Keine Bilder
             </div>
           }
-        </dl>
 
-        @if (e.description) {
-          <h2 class="mt-6 text-sm font-medium text-stone-700">Beschreibung</h2>
-          <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-stone-800">
-            {{ e.description }}
+          @if ((e.images?.length ?? 0) > 1) {
+            <ul class="mt-3 flex flex-wrap gap-2">
+              @for (img of e.images; track img.id) {
+                <li>
+                  <button
+                    type="button"
+                    (click)="selectedImageId.set(img.id)"
+                    [attr.aria-label]="'Bild ' + ($index + 1) + ' anzeigen'"
+                    class="block overflow-hidden rounded-md border-2"
+                    [class]="
+                      selectedImage()?.id === img.id ? 'border-green-700' : 'border-transparent'
+                    "
+                  >
+                    <img [src]="img.url" alt="" class="h-16 w-16 object-cover" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+
+        <!-- Details -->
+        <div>
+          <!-- Fixed fields first, then all columns of the type in their order; empty ones show "–" -->
+          <dl class="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white text-sm">
+            <div class="flex justify-between gap-4 px-4 py-3">
+              <dt class="text-stone-500">Art</dt>
+              <dd class="select-text text-right font-medium text-stone-900">
+                {{ e.plantType.name }}
+              </dd>
+            </div>
+            <div class="flex justify-between gap-4 px-4 py-3">
+              <dt class="text-stone-500">Nummer</dt>
+              <dd class="select-text text-right text-stone-900">{{ e.number || '–' }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-4 px-4 py-3">
+              <dt class="text-stone-500">Verfügbar</dt>
+              <dd class="flex select-text items-center gap-2 text-right text-stone-900">
+                <app-availability-icon [available]="e.available" />
+                {{ e.available ? 'Ja' : 'Nein' }}
+              </dd>
+            </div>
+            @for (a of e.attributes ?? []; track a.attributeId) {
+              <div class="flex justify-between gap-4 px-4 py-3">
+                <dt class="text-stone-500">{{ a.name }}</dt>
+                <dd class="select-text text-right text-stone-900">
+                  {{ formatAttributeValue(a.fieldType, a.value) }}
+                </dd>
+              </div>
+            }
+          </dl>
+
+          @if (e.description) {
+            <h2 class="mt-6 text-base font-semibold text-stone-900">Beschreibung</h2>
+            <p class="mt-2 select-text whitespace-pre-line text-sm leading-relaxed text-stone-800">
+              {{ e.description }}
+            </p>
+          }
+
+          <p class="mt-6 select-text text-xs text-stone-400">
+            Angelegt am {{ formatDate(e.createdAt) }} · Zuletzt geändert am
+            {{ formatDate(e.updatedAt) }}
           </p>
-        }
-
-        <p class="mt-6 text-xs text-stone-400">
-          Angelegt am {{ formatDate(e.createdAt) }} · Zuletzt geändert am
-          {{ formatDate(e.updatedAt) }}
-        </p>
+        </div>
       </div>
-    </div>
-
-    <app-confirm-dialog
-      #confirmDelete
-      title="Eintrag löschen?"
-      [message]="'„' + e.name + '“ und alle zugehörigen Bilder werden endgültig gelöscht.'"
-      (confirmed)="delete()"
-    />
-  }
+    }
+  </div>
 </div>
+
+<app-confirm-dialog
+  #confirmDelete
+  title="Eintrag löschen?"
+  [message]="
+    '„' + (entry()?.name ?? '') + '“ und alle zugehörigen Bilder werden endgültig gelöscht.'
+  "
+  (confirmed)="delete()"
+/>

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -49,6 +50,12 @@ func main() {
 	// 2. Open the database and apply pending migrations. Before a migration
 	// changes existing data, a backup is written to the "backups" folder.
 	db, err := database.Open(p.Database)
+	if errors.Is(err, database.ErrNewerSchema) {
+		// Without a message the app would just not start.
+		log.Print(err)
+		showUpdateRequired()
+		return
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -96,9 +103,11 @@ func main() {
 
 	// 5. Open the main window.
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Gemüse-DB",
-		Width:  1200,
-		Height: 800,
+		Title:     "Gemüse-DB",
+		Width:     1200,
+		Height:    800,
+		MinWidth:  800,
+		MinHeight: 560,
 		// Matches the page background (Tailwind stone-50), so nothing flashes dark at startup.
 		BackgroundColour: application.NewRGB(250, 250, 249),
 		URL:              "/",
@@ -112,6 +121,26 @@ func main() {
 	})
 
 	// Run blocks until the app is closed.
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// showUpdateRequired shows an error dialog and then quits. It runs its own
+// minimal app, because Wails can only show dialogs while an app is running.
+func showUpdateRequired() {
+	app := application.New(application.Options{Name: "gemuese-db"})
+
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		dialog := app.Dialog.Error().
+			SetTitle("Gemüse-DB").
+			SetMessage("Die Datenbank stammt aus einer neueren Version. Bitte die App aktualisieren.")
+		// The button quits the app, because on Linux Show returns while the dialog
+		// is still open. As cancel button it also covers closing the window.
+		dialog.AddButton("OK").SetAsDefault().SetAsCancel().OnClick(app.Quit)
+		dialog.Show()
+	})
+
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

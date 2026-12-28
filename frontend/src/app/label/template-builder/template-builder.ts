@@ -1,5 +1,7 @@
 import {
   Component,
+  DestroyRef,
+  Injector,
   OnInit,
   computed,
   effect,
@@ -15,7 +17,11 @@ import { Entry, EntryService, Summary } from '../../entry/entry.service';
 import { SchemaService } from '../../schema/schema.service';
 import { Combobox, ComboboxItem } from '../../shared/combobox/combobox';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
+import { delayedLoading } from '../../shared/delayed-loading';
+import { DragReorder, moveItem } from '../../shared/drag-reorder';
 import { errorMessage } from '../../shared/errors';
+import { keepFocus, leaveField, refocus } from '../../shared/focus';
+import { ToastService } from '../../shared/toast/toast.service';
 import {
   ColumnChoice,
   FIXED_FIELDS,
@@ -72,6 +78,10 @@ const PX_PER_MM = 96 / 25.4;
   selector: 'app-template-builder',
   imports: [RouterLink, Combobox, ConfirmDialog, LabelView, LabelSheets],
   templateUrl: './template-builder.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden',
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class TemplateBuilder implements OnInit {
   /** Route parameter :id; missing for a new template. */
@@ -80,7 +90,9 @@ export class TemplateBuilder implements OnInit {
   private readonly labels = inject(LabelService);
   private readonly schema = inject(SchemaService);
   private readonly entries = inject(EntryService);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
   protected readonly Kind = Kind;
   protected readonly alignments = [
@@ -110,6 +122,7 @@ export class TemplateBuilder implements OnInit {
   protected readonly formats = this.labels.formats;
 
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly ready = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -340,8 +353,10 @@ export class TemplateBuilder implements OnInit {
 
   private readonly leaveDialog = viewChild.required<ConfirmDialog>('leaveDialog');
   private answerLeave: ((leave: boolean) => void) | null = null;
+  protected readonly drag = new DragReorder();
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.drag.cancel());
     // Loads the complete sample entry whenever another one is shown.
     effect(() => {
       const id = this.sample()?.id;
@@ -441,11 +456,29 @@ export class TemplateBuilder implements OnInit {
 
   /** Moves a field one position up (-1) or down (+1). */
   protected move(index: number, delta: -1 | 1): void {
-    const list = [...this.fields()];
     const target = index + delta;
-    if (target < 0 || target >= list.length) return;
-    [list[index], list[target]] = [list[target], list[index]];
-    this.fields.set(list);
+    if (target < 0 || target >= this.fields().length) return;
+    this.reorderField(index, target);
+    keepFocus(this.injector);
+  }
+
+  /** Moves a field from one index to another (used by drag-and-drop). */
+  protected reorderField(from: number, to: number): void {
+    this.fields.update((list) => moveItem(list, from, to));
+  }
+
+  protected startDrag(event: PointerEvent, index: number, list: HTMLElement): void {
+    this.drag.start(event, index, list, (from, to) => this.reorderField(from, to));
+  }
+
+  protected onHandleKeydown(event: KeyboardEvent, index: number): void {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.move(index, -1);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.move(index, 1);
+    }
   }
 
   protected change(key: number, change: Partial<LabelField>): void {
@@ -518,9 +551,20 @@ export class TemplateBuilder implements OnInit {
     };
   }
 
+  /** Ctrl+S saves the template when there are unsaved changes. */
+  protected async onKeydown(event: KeyboardEvent): Promise<void> {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey || event.key.toLowerCase() !== 's') return;
+    event.preventDefault();
+    // Number fields take over the typed text only when they are left.
+    const field = leaveField();
+    if (this.dirty()) await this.save(event);
+    refocus(field);
+  }
+
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.saving()) return;
+    if (this.saving() || !this.dirty()) return;
     this.saving.set(true);
     this.error.set('');
     try {
@@ -533,6 +577,11 @@ export class TemplateBuilder implements OnInit {
       this.templateId.set(t.id);
       await this.saveDefaults(t.id, t.defaultForTypeIds, wanted);
       this.saved.set(this.current());
+      const fmtName = this.format()?.name;
+      this.toast.show(
+        id ? `Vorlage „${t.name}“ gespeichert` : `Vorlage „${t.name}“ angelegt`,
+        fmtName ? `Bogenformat: ${fmtName}` : undefined,
+      );
       await this.router.navigate(['/etiketten']);
     } catch (err) {
       this.error.set(errorMessage(err));

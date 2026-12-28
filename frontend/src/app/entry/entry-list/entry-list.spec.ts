@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { SchemaService } from '../../schema/schema.service';
 import { EntryService } from '../entry.service';
 import { EntryList } from './entry-list';
+import { EntryListState } from './entry-list-state';
 import { testEntries, testTypes } from './entry-list.test-data';
 
 describe('EntryList', () => {
@@ -211,6 +212,27 @@ describe('EntryList', () => {
     ).toBe('ochsen');
     expect((el.querySelector('input[type="range"]') as HTMLInputElement).value).toBe('1');
     expect(el.querySelector('button[aria-label="Filter Art: Tomate entfernen"]')).not.toBeNull();
+  });
+
+  it('does not fail when the page is left before the list is loaded', async () => {
+    TestBed.inject(EntryListState).scrollTop.set(200);
+    const fixture = TestBed.createComponent(EntryList);
+    const loading = fixture.componentInstance.ngOnInit();
+    fixture.destroy();
+    await expect(loading).resolves.toBeUndefined();
+  });
+
+  it('clears the search with the keyboard and focuses the field again', async () => {
+    const { fixture, el } = await render();
+    const search = el.querySelector<HTMLInputElement>('input[aria-label="Einträge durchsuchen"]')!;
+    search.value = 'gold';
+    search.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    // Enter and Space only fire click, no mousedown.
+    el.querySelector<HTMLButtonElement>('button[aria-label="Suche leeren"]')!.click();
+    await settle(fixture);
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
   });
 
   it('shows an empty state with reset when nothing matches', async () => {

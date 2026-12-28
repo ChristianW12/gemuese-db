@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -11,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 )
+
+// ErrNewerSchema reports a database that was created by a newer app version.
+var ErrNewerSchema = errors.New("database schema is newer than this app supports")
 
 // The SQL files are compiled into the binary, so no files need to be shipped.
 //
@@ -57,7 +61,7 @@ func migrateTo(ctx context.Context, db *sql.DB, backupDir string, target int) er
 		latest = migrations[len(migrations)-1].version
 	}
 	if current > latest {
-		return fmt.Errorf("database schema version %d is newer than this app supports (%d); please update the app", current, latest)
+		return fmt.Errorf("%w: version %d, supported %d", ErrNewerSchema, current, latest)
 	}
 	if target < 0 || target > latest {
 		target = latest

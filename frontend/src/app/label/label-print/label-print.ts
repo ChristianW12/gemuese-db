@@ -1,18 +1,23 @@
 import {
   Component,
   ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { searchText } from '../../entry/entry-list/entry-filter';
 import { Entry, EntryService, Summary } from '../../entry/entry.service';
 import { SchemaService } from '../../schema/schema.service';
+import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
+import { leaveField, refocus } from '../../shared/focus';
 import { formatNumber } from '../../shared/format';
 import { fuzzyFilter } from '../../shared/fuzzy';
 import {
@@ -56,6 +61,11 @@ export interface PrintGroup {
   selector: 'app-label-print',
   imports: [RouterLink, LabelSheets],
   templateUrl: './label-print.html',
+  host: {
+    class:
+      'flex min-h-0 flex-1 flex-col overflow-hidden print:block print:h-auto print:overflow-visible',
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class LabelPrint implements OnInit {
   // Query parameters, e.g. ?eintrag=1,3&vorlage=2&anzahl=24&start=3. Invalid ones are ignored.
@@ -71,9 +81,13 @@ export class LabelPrint implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
   protected readonly maxCount = MAX_COUNT;
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly error = signal('');
   protected readonly templates = this.labels.templates;
 
@@ -466,6 +480,35 @@ export class LabelPrint implements OnInit {
 
   /** True while waiting for images before printing. */
   protected readonly preparing = signal(false);
+
+  /** Ctrl+F / Ctrl+K focuses the entry search field; Ctrl+P starts label printing. */
+  protected async onKeydown(event: KeyboardEvent): Promise<void> {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'f' || key === 'k') {
+      const input = this.searchInput()?.nativeElement;
+      if (!input) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    } else if (key === 'p') {
+      event.preventDefault();
+      // Number fields take over the typed text only when they are left. The sheets
+      // show it after the next rendering, and only then may they be printed.
+      const field = leaveField();
+      await new Promise<void>((resolve) =>
+        afterNextRender(() => resolve(), { injector: this.injector }),
+      );
+      await this.print();
+      refocus(field);
+    }
+  }
+
+  protected clearSearch(): void {
+    this.query.set('');
+    this.searchInput()?.nativeElement.focus();
+  }
 
   /** Opens the print dialog of the system once all images on the label sheets are loaded. */
   protected async print(): Promise<void> {

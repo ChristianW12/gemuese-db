@@ -1,7 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
+import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
+import { ToastService } from '../../shared/toast/toast.service';
 import {
   SheetGrid,
   formatDecimal,
@@ -45,13 +47,19 @@ const NEW_GRID: SheetGrid = {
   selector: 'app-sheet-format-page',
   imports: [RouterLink, ConfirmDialog, LabelSheets],
   templateUrl: './sheet-format-page.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden',
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class SheetFormatPage implements OnInit {
   private readonly labels = inject(LabelService);
+  private readonly toast = inject(ToastService);
 
   protected readonly formats = this.labels.formats;
   protected readonly measures = MEASURES;
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
 
@@ -62,6 +70,19 @@ export class SheetFormatPage implements OnInit {
   protected readonly name = signal('');
   protected readonly texts = signal<Record<Measure, string>>(this.toTexts(NEW_GRID));
   protected readonly cutMarks = signal(true);
+
+  /** State at load or last save, used to disable Save until something changes. */
+  private readonly ready = signal(false);
+  private readonly saved = signal('');
+  private readonly current = computed(() =>
+    JSON.stringify({
+      id: this.selected()?.id ?? null,
+      name: this.name(),
+      texts: this.texts(),
+      cutMarks: this.cutMarks(),
+    }),
+  );
+  protected readonly dirty = computed(() => this.ready() && this.current() !== this.saved());
 
   protected readonly grid = computed<SheetGrid>(() => {
     const texts = this.texts();
@@ -77,11 +98,15 @@ export class SheetFormatPage implements OnInit {
     new Array<null>(labelsPerPage(this.grid())).fill(null),
   ]);
 
+  private readonly leaveDialog = viewChild.required<ConfirmDialog>('leaveDialog');
+  private answerLeave: ((leave: boolean) => void) | null = null;
+
   async ngOnInit(): Promise<void> {
     try {
       await this.labels.load();
       const first = this.formats()[0];
       if (first) this.select(first);
+      else this.startNew();
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -89,20 +114,31 @@ export class SheetFormatPage implements OnInit {
     }
   }
 
-  protected select(f: SheetFormat): void {
+  /** Opens another format, or an empty form for null. Asks first if there are unsaved changes. */
+  protected async open(f: SheetFormat | null): Promise<void> {
+    if (!(await this.canLeave())) return;
+    if (f) this.select(f);
+    else this.startNew();
+  }
+
+  private select(f: SheetFormat): void {
     this.selected.set(f);
     this.name.set(f.name);
     this.texts.set(this.toTexts(f));
     this.cutMarks.set(f.cutMarks);
     this.error.set('');
+    this.saved.set(this.current());
+    this.ready.set(true);
   }
 
-  protected startNew(): void {
+  private startNew(): void {
     this.selected.set(null);
     this.name.set('');
     this.texts.set(this.toTexts(NEW_GRID));
     this.cutMarks.set(NEW_GRID.cutMarks);
     this.error.set('');
+    this.saved.set(this.current());
+    this.ready.set(true);
   }
 
   protected setMeasure(key: Measure, text: string): void {
@@ -113,9 +149,18 @@ export class SheetFormatPage implements OnInit {
     this.texts.update((t) => ({ ...t, labelWidth: t.labelHeight, labelHeight: t.labelWidth }));
   }
 
+  /** Ctrl+S saves the current sheet format when there are unsaved changes. */
+  protected onKeydown(event: KeyboardEvent): void {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey || event.key.toLowerCase() !== 's') return;
+    event.preventDefault();
+    if (this.loading() || !this.dirty()) return;
+    void this.save(event);
+  }
+
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.gridError() || this.saving()) return;
+    if (this.gridError() || this.saving() || !this.dirty()) return;
     this.saving.set(true);
     this.error.set('');
     try {
@@ -125,6 +170,15 @@ export class SheetFormatPage implements OnInit {
         ? await this.labels.updateFormat(current.id, input)
         : await this.labels.createFormat(input);
       this.select(saved);
+      const grid = this.computedGrid();
+      const count = this.perPage();
+      const detail = `${grid.columns} x ${grid.rows} = ${count} ${count === 1 ? 'Etikett' : 'Etiketten'} pro Seite`;
+      this.toast.show(
+        current
+          ? `Bogenformat „${saved.name}“ gespeichert`
+          : `Bogenformat „${saved.name}“ angelegt`,
+        detail,
+      );
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -138,12 +192,28 @@ export class SheetFormatPage implements OnInit {
     this.error.set('');
     try {
       await this.labels.deleteFormat(current.id);
+      this.toast.show(`Bogenformat „${current.name}“ gelöscht`);
       const first = this.formats()[0];
       if (first) this.select(first);
       else this.startNew();
     } catch (err) {
       this.error.set(errorMessage(err));
     }
+  }
+
+  /** Called by the router and by open() before leaving; asks if there are unsaved changes. */
+  canLeave(): boolean | Promise<boolean> {
+    if (!this.dirty()) return true;
+    this.answerLeave?.(false); // a second navigation while the dialog is open
+    return new Promise<boolean>((resolve) => {
+      this.answerLeave = resolve;
+      this.leaveDialog().show();
+    });
+  }
+
+  protected leave(confirmed: boolean): void {
+    this.answerLeave?.(confirmed);
+    this.answerLeave = null;
   }
 
   private toTexts(grid: SheetGrid): Record<Measure, string> {

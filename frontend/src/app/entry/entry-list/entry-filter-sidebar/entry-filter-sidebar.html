@@ -1,4 +1,4 @@
-<div class="rounded-lg border border-stone-200 bg-white px-3 py-1">
+<div class="px-3 py-1">
   @for (section of sections(); track section.id; let first = $first) {
     @let selectedCount = section.selected.size;
     @let isCollapsed = collapsed().has(section.id);
@@ -36,14 +36,28 @@
 
       @if (!isCollapsed) {
         @if (section.options.length > searchThreshold) {
-          <input
-            type="search"
-            [attr.aria-label]="section.title + ' durchsuchen'"
-            placeholder="Filtern"
-            [value]="search()[section.id] ?? ''"
-            (input)="setSearch(section.id, $any($event.target).value)"
-            class="mt-1 w-full rounded-md border border-stone-300 bg-white px-2 py-1 text-xs placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-          />
+          <div class="relative mt-1">
+            <input
+              #searchField
+              type="search"
+              [attr.aria-label]="section.title + ' durchsuchen'"
+              placeholder="Filtern"
+              [value]="search()[section.id] ?? ''"
+              (input)="setSearch(section.id, $any($event.target).value)"
+              class="w-full rounded-md border border-stone-300 bg-white py-1 pl-2 pr-6 text-xs placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+            @if ((search()[section.id] ?? '') !== '') {
+              <button
+                type="button"
+                [attr.aria-label]="section.title + '-Filter leeren'"
+                (mousedown)="$event.preventDefault()"
+                (click)="setSearch(section.id, ''); searchField.focus()"
+                class="absolute inset-y-0 right-0 flex w-6 items-center justify-center text-stone-400 hover:text-stone-700"
+              >
+                &times;
+              </button>
+            }
+          </div>
         }
 
         @let visible = visibleOptions(section);
@@ -52,7 +66,7 @@
         } @else if (!visible.length) {
           <p class="px-1 py-1 text-xs text-stone-400">Keine Treffer</p>
         } @else {
-          <ul class="mt-1 max-h-52 overflow-y-auto">
+          <ul class="mt-1 max-h-52 overflow-y-auto overscroll-contain">
             @for (o of visible; track o.key) {
               @let selected = section.selected.has(o.key);
               <li>

@@ -96,7 +96,7 @@ main.go
 `main.go` enthält keine Fachlogik, sondern steckt beim Start die Bausteine zusammen:
 
 1. **Pfade auflösen (`paths.Resolve`):** Ermittelt das Datenverzeichnis und legt fehlende Ordner an.
-2. **Datenbank öffnen (`database.Open`):** Öffnet die SQLite-Datei, sichert sie bei ausstehenden Migrationen und führt diese aus.
+2. **Datenbank öffnen (`database.Open`):** Öffnet die SQLite-Datei, sichert sie bei ausstehenden Migrationen und führt diese aus. Stammt die Datenbank aus einer neueren App-Version (`database.ErrNewerSchema`), zeigt `showUpdateRequired` einen Fehlerdialog. Erst dessen Button „OK“ (oder das Schließen des Dialogs) beendet die App, weil `Show()` unter Linux sofort zurückkehrt.
 3. **Services aufbauen:** Erzeugt `image.Storage`, die Repositories sowie `schema.Service`, `image.Service`, `entry.Service`, `label.Service` und `update.Service` (mit der beim Bauen gesetzten Version).
 4. **Aufräumen:** `update.CleanupLeftovers` entfernt die alte Programmdatei eines früheren Updates, `image.CleanupUnassigned` verwaiste Bildimporte (z. B. nach einem abgebrochenen Formular oder Absturz). Ein Fehler hier wird nur geloggt und blockiert den Start nicht.
 5. **Wails konfigurieren:**

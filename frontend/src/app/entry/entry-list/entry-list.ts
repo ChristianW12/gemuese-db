@@ -1,18 +1,29 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { SchemaService } from '../../schema/schema.service';
 import { AvailabilityIcon } from '../../shared/availability-icon/availability-icon';
+import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
-import { StepSlider } from '../../shared/step-slider/step-slider';
 import { formatNumber } from '../../shared/format';
 import { fuzzyFilter } from '../../shared/fuzzy';
+import { PopupMenu, PopupMenuItem } from '../../shared/popup-menu/popup-menu';
+import { StepSlider } from '../../shared/step-slider/step-slider';
 import { EntryService, Summary } from '../entry.service';
 import { ActiveFilterChips } from './active-filter-chips/active-filter-chips';
-import { EntryListState } from './entry-list-state';
-import { EntryFilterSidebar, SidebarSection } from './entry-filter-sidebar/entry-filter-sidebar';
 import {
-  ActiveFilter,
   AVAILABILITY_STEPS,
+  ActiveFilter,
   TYPE_SECTION,
   activeFilters,
   attributeSections,
@@ -28,27 +39,67 @@ import {
   toggleType,
   typeSection,
 } from './entry-filter';
+import { EntryFilterSidebar, SidebarSection } from './entry-filter-sidebar/entry-filter-sidebar';
+import { EntryListState } from './entry-list-state';
 
 /**
  * Overview of all entries as cards with cover image, a fuzzy search field, an
- * availability slider and a sidebar to filter by type and then by the columns
- * of the chosen types.
+ * availability slider and a docked sidebar to filter by type and then by the
+ * columns of the chosen types.
  */
 @Component({
   selector: 'app-entry-list',
-  imports: [RouterLink, EntryFilterSidebar, AvailabilityIcon, StepSlider, ActiveFilterChips],
+  imports: [
+    RouterLink,
+    EntryFilterSidebar,
+    AvailabilityIcon,
+    StepSlider,
+    ActiveFilterChips,
+    PopupMenu,
+  ],
   templateUrl: './entry-list.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden',
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class EntryList implements OnInit {
   private readonly entries = inject(EntryService);
   private readonly schema = inject(SchemaService);
-  /** Search and filters survive leaving the page, see EntryListState. */
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  /** Search, filters and scroll position survive leaving the page, see EntryListState. */
   private readonly state = inject(EntryListState);
+
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly cardsPane = viewChild<ElementRef<HTMLElement>>('cardsPane');
+  private readonly popupMenu = viewChild(PopupMenu);
 
   protected readonly all = signal<Summary[]>([]);
   protected readonly query = this.state.query;
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly error = signal('');
+
+  /** Entry whose context menu is currently open. */
+  private readonly menuEntry = signal<Summary | null>(null);
+  protected readonly cardMenuItems = computed<PopupMenuItem[]>(() => {
+    const e = this.menuEntry();
+    if (!e) return [];
+    return [
+      { label: 'Öffnen', action: () => void this.router.navigate(['/eintraege', e.id]) },
+      {
+        label: 'Bearbeiten',
+        action: () => void this.router.navigate(['/eintraege', e.id, 'bearbeiten']),
+      },
+      {
+        label: 'Etikett drucken',
+        action: () =>
+          void this.router.navigate(['/etiketten/drucken'], { queryParams: { eintrag: e.id } }),
+      },
+    ];
+  });
 
   /** Selected types and attribute values. */
   protected readonly selection = this.state.selection;
@@ -127,27 +178,95 @@ export class EntryList implements OnInit {
     } finally {
       this.loading.set(false);
     }
+
+    const savedScroll = this.state.scrollTop();
+    // The page may have been left while the list was loading.
+    if (savedScroll > 0 && !this.destroyRef.destroyed) {
+      afterNextRender(
+        () => {
+          const pane = this.cardsPane()?.nativeElement;
+          if (pane) pane.scrollTop = savedScroll;
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
+  /** Ctrl+F / Ctrl+K focuses and selects the search field. */
+  protected onKeydown(event: KeyboardEvent): void {
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (!mod || event.altKey || (key !== 'f' && key !== 'k')) return;
+    const input = this.searchInput()?.nativeElement;
+    if (!input) return;
+    event.preventDefault();
+    input.focus();
+    input.select();
+  }
+
+  /** Escape clears a non-empty search query, or blurs the field when already empty. */
+  protected onSearchKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    if (this.query()) {
+      this.query.set('');
+      this.resetScroll();
+    } else {
+      this.searchInput()?.nativeElement.blur();
+    }
+  }
+
+  protected setQuery(value: string): void {
+    this.query.set(value);
+    this.resetScroll();
+  }
+
+  protected clearSearch(): void {
+    this.query.set('');
+    this.resetScroll();
+    this.searchInput()?.nativeElement.focus();
+  }
+
+  protected onCardsScroll(event: Event): void {
+    this.state.scrollTop.set((event.target as HTMLElement).scrollTop);
+  }
+
+  protected openCardMenu(event: MouseEvent, entry: Summary): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.menuEntry.set(entry);
+    this.popupMenu()?.open(event.clientX, event.clientY);
   }
 
   /** Toggles a value from the sidebar or a chip. */
   protected toggleFilter(sectionId: string, key: string): void {
     if (sectionId === TYPE_SECTION) {
       this.selection.update((s) => toggleType(s, Number(key)));
+      this.resetScroll();
       return;
     }
     const section = this.sections().find((s) => s.id === sectionId);
     if (section?.attributeId === undefined || section.typeId === undefined) return;
     const { attributeId, typeId } = section;
     this.selection.update((s) => toggleAttribute(s, attributeId, typeId, key));
+    this.resetScroll();
   }
 
   /** Sets the availability from the slider position (0, 1 or 2). */
   protected setAvailability(index: number): void {
     this.availability.set(AVAILABILITY_STEPS[index]?.value ?? 'all');
+    this.resetScroll();
   }
 
   protected resetFilters(): void {
     this.selection.set(emptySelection());
     this.availability.set('all');
+    this.resetScroll();
+  }
+
+  private resetScroll(): void {
+    this.state.scrollTop.set(0);
+    const pane = this.cardsPane()?.nativeElement;
+    if (pane) pane.scrollTop = 0;
   }
 }

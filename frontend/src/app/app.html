@@ -1,6 +1,8 @@
-<app-header class="print:hidden" />
+<app-header class="shrink-0 print:hidden" />
 
-<!-- Full width: overview pages use the whole window, reading pages limit themselves -->
-<main class="w-full px-6 py-8 print:p-0">
+<!-- Each page fills the remaining viewport height and owns its own scroll panes. -->
+<main class="flex min-h-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
   <router-outlet />
 </main>
+
+<app-toast-container />

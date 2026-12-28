@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -54,8 +55,8 @@ func TestMigrateRejectsNewerSchema(t *testing.T) {
 	if _, err := db.Exec("PRAGMA user_version = 999"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(context.Background(), db); err == nil {
-		t.Fatal("expected an error for a schema version newer than the app")
+	if err := Migrate(context.Background(), db); !errors.Is(err, ErrNewerSchema) {
+		t.Fatalf("expected ErrNewerSchema, got %v", err)
 	}
 }
 

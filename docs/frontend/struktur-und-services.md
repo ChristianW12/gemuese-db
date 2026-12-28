@@ -55,9 +55,16 @@ frontend/
         ├── availability-icon/        # Grüner Haken bzw. rotes Kreuz für „verfügbar“
         ├── combobox/                 # Wiederverwendbares Auswahlfeld mit Fuzzy-Suche & Neuanlage
         ├── confirm-dialog/           # Wiederverwendbarer Bestätigungsdialog (<dialog>)
+        ├── context-menu.ts           # Rechtsklick-Regeln (nur in Eingabefeldern oder bei Textauswahl)
+        ├── delayed-loading.ts        # Verzögerte Ladeanzeige (150 ms) gegen kurzes Aufblitzen
+        ├── desktop-behavior.ts       # Globale WebView-Schutzregeln (Shortcuts, Drag, Wheel, Klicks)
+        ├── drag-reorder.ts           # Pointer-basiertes Drag-and-Drop zum Sortieren von Listen
+        ├── popup-menu/               # Wiederverwendbares Kontextmenü an der Cursor-Position
         ├── step-slider/              # Slider mit festen Stufen (runde Schiene, Punkte an den Stufen)
+        ├── toast/                    # App-weite Speicher-/Änderungsmeldungen unten rechts
         ├── month-picker/             # Zwölf Kästchen zur Auswahl von Monaten
         ├── suggest-input/            # Freies Textfeld mit Vorschlägen (Fuzzy-Suche)
+        ├── focus.ts                  # Fokus behalten beim Sortieren und beim Speichern per Ctrl+S
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
         ├── format.ts                 # Datums-, Zahlen- und Textformatierung
         └── errors.ts                 # Fehlertext-Extraktion aus Backend-Fehlern
@@ -87,7 +94,7 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/verwalten` | Weiterleitung auf `schema` (frühere Seite „Einträge verwalten“) | – |
 | `**` (Unbekannt) | Weiterleitung auf `eintraege` | – |
 
-Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird. Dasselbe gilt für die festen Pfade vor `etiketten/:id`. Die beiden Builder-Routen haben einen `canDeactivate`-Guard, der bei ungespeicherten Änderungen nachfragt.
+Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird. Dasselbe gilt für die festen Pfade vor `etiketten/:id`. Das Eintragsformular (`eintraege/neu`, `eintraege/:id/bearbeiten`), `etiketten/formate` und die beiden Builder-Routen haben einen `canDeactivate`-Guard, der bei ungespeicherten Änderungen nachfragt.
 
 ---
 

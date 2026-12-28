@@ -2,6 +2,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   OnInit,
   computed,
   effect,
@@ -14,6 +15,7 @@ import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { delayedLoading } from '../../shared/delayed-loading';
 import { DragReorder, moveItem } from '../../shared/drag-reorder';
 import { errorMessage } from '../../shared/errors';
+import { keepFocus } from '../../shared/focus';
 import { formatNumber } from '../../shared/format';
 import { Suggestion, SuggestInput } from '../../shared/suggest-input/suggest-input';
 import { ToastService } from '../../shared/toast/toast.service';
@@ -59,6 +61,8 @@ export class SchemaPage implements OnInit {
 
   private readonly schema = inject(SchemaService);
   private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly types = this.schema.types;
   protected readonly fieldTypes = FIELD_TYPES;
@@ -138,6 +142,8 @@ export class SchemaPage implements OnInit {
 
   private readonly editInput = viewChild<ElementRef<HTMLInputElement>>('editInput');
   protected readonly drag = new DragReorder();
+  /** A new column order is being saved; until then further moves are ignored. */
+  private reordering = false;
 
   // Shared confirmation dialog: text and the action to run on confirm.
   private readonly confirmDialog = viewChild.required<ConfirmDialog>('confirmDialog');
@@ -146,7 +152,7 @@ export class SchemaPage implements OnInit {
   private confirmAction: (() => Promise<void>) | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.drag.cancel());
+    this.destroyRef.onDestroy(() => this.drag.cancel());
     // Focus and select text whenever an inline rename field appears.
     effect(() => {
       const input = this.editInput()?.nativeElement;
@@ -228,27 +234,28 @@ export class SchemaPage implements OnInit {
   }
 
   /** Moves a column one position up (-1) or down (+1). */
-  protected async move(index: number, delta: -1 | 1): Promise<void> {
-    const t = this.selected();
-    if (!t) return;
+  protected async move(id: number, delta: -1 | 1): Promise<void> {
+    const columns = this.selected()?.attributes ?? [];
+    const index = columns.findIndex((a) => a.id === id);
     const target = index + delta;
-    if (target < 0 || target >= (t.attributes?.length ?? 0)) return;
+    if (index < 0 || target < 0 || target >= columns.length) return;
     await this.reorderAttribute(index, target);
+    // The page may have been left while saving.
+    if (!this.destroyRef.destroyed) keepFocus(this.injector);
   }
 
   /** Moves a column from one index to another (used by drag-and-drop). */
   protected async reorderAttribute(from: number, to: number): Promise<void> {
     const t = this.selected();
-    if (!t) return;
+    if (!t || this.reordering) return;
     const ids = moveItem(
       (t.attributes ?? []).map((a) => a.id),
       from,
       to,
     );
-    await this.run(async () => {
-      await this.schema.reorderAttributes(t.id, ids);
-      this.toast.show('Spaltenreihenfolge gespeichert', t.name);
-    });
+    this.reordering = true;
+    await this.run(() => this.schema.reorderAttributes(t.id, ids));
+    this.reordering = false;
   }
 
   protected startDrag(event: PointerEvent, index: number, list: HTMLElement): void {
@@ -257,13 +264,13 @@ export class SchemaPage implements OnInit {
     });
   }
 
-  protected onHandleKeydown(event: KeyboardEvent, index: number): void {
+  protected onHandleKeydown(event: KeyboardEvent, id: number): void {
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      void this.move(index, -1);
+      void this.move(id, -1);
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      void this.move(index, 1);
+      void this.move(id, 1);
     }
   }
 

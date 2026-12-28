@@ -1,14 +1,23 @@
 import { restrictContextMenu } from './context-menu';
 
 describe('restrictContextMenu', () => {
+  afterEach(() => {
+    window.getSelection()?.removeAllRanges();
+  });
+
   /** Right-clicks a new element and reports whether the menu was suppressed. */
   function suppressed(html: string): boolean {
     const host = document.createElement('div');
     host.innerHTML = html;
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    host.addEventListener('contextmenu', restrictContextMenu);
-    host.firstElementChild!.dispatchEvent(event);
-    return event.defaultPrevented;
+    document.body.appendChild(host);
+    try {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      host.addEventListener('contextmenu', restrictContextMenu);
+      host.firstElementChild!.dispatchEvent(event);
+      return event.defaultPrevented;
+    } finally {
+      host.remove();
+    }
   }
 
   it('suppresses the menu outside of text fields', () => {
@@ -22,5 +31,30 @@ describe('restrictContextMenu', () => {
     expect(suppressed('<input>')).toBe(false);
     expect(suppressed('<input type="text">')).toBe(false);
     expect(suppressed('<textarea></textarea>')).toBe(false);
+  });
+
+  it('keeps the menu when non-empty text is selected and suppresses it for empty selection', () => {
+    const host = document.createElement('p');
+    host.textContent = 'Kopierbarer Text';
+    document.body.appendChild(host);
+    host.addEventListener('contextmenu', restrictContextMenu);
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(host);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      const withSelection = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      host.dispatchEvent(withSelection);
+      expect(withSelection.defaultPrevented).toBe(false);
+
+      selection.removeAllRanges();
+      const withoutSelection = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      host.dispatchEvent(withoutSelection);
+      expect(withoutSelection.defaultPrevented).toBe(true);
+    } finally {
+      host.remove();
+    }
   });
 });

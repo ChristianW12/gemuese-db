@@ -1,25 +1,35 @@
-<!-- Everything except the sheets is hidden when printing. The containers around the
-     sheets become plain blocks, because page breaks do not work inside grid or flex. -->
-<div class="mx-auto max-w-[1600px] print:m-0 print:max-w-none">
-  <div class="print:hidden">
-    <a routerLink="/etiketten" class="text-sm text-stone-500 hover:text-stone-900"
+<!-- Everything except the sheets is hidden when printing. Every container around the
+     sheets resets to plain block with visible overflow, because page breaks do not work inside grid or flex. -->
+
+<!-- Fixed top toolbar -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3 print:hidden">
+  <div class="flex items-center gap-3">
+    <a
+      routerLink="/etiketten"
+      class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
       >&larr; Etiketten</a
     >
-    <h1 class="mt-4 text-xl font-semibold text-stone-900">Etiketten drucken</h1>
-
-    @if (error()) {
-      <p role="alert" class="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
-        {{ error() }}
-      </p>
-    }
+    <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+    <h1 class="text-lg font-semibold text-stone-900">Etiketten drucken</h1>
   </div>
+</div>
 
-  @if (loading()) {
-    <p class="mt-6 text-sm text-stone-500 print:hidden">Wird geladen ...</p>
-  } @else if (!templates().length) {
-    <div
-      class="mt-6 rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center print:hidden"
-    >
+@if (error()) {
+  <p
+    role="alert"
+    class="shrink-0 select-text border-b border-red-200 bg-red-50 px-6 py-2.5 text-sm text-red-800 print:hidden"
+  >
+    {{ error() }}
+  </p>
+}
+
+@if (loading()) {
+  @if (showLoading()) {
+    <p class="p-6 text-sm text-stone-500 print:hidden">Wird geladen ...</p>
+  }
+} @else if (!templates().length) {
+  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 print:hidden">
+    <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
       <p class="text-sm text-stone-600">Zum Drucken wird zuerst eine Vorlage gebraucht.</p>
       <a
         routerLink="/etiketten/neu"
@@ -28,26 +38,43 @@
         Erste Vorlage anlegen
       </a>
     </div>
-  } @else {
+  </div>
+} @else {
+  <div
+    class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 lg:flex-row lg:overflow-hidden print:block print:h-auto print:overflow-visible print:p-0"
+  >
+    <!-- Left: framed print settings with fixed print footer -->
     <div
-      class="mt-6 gap-8 lg:not-print:grid lg:not-print:grid-cols-[28rem_minmax(0,1fr)] lg:not-print:items-start print:mt-0"
+      class="flex shrink-0 flex-col overflow-hidden rounded-lg border border-stone-200 bg-white lg:w-[28rem] print:hidden"
     >
-      <!-- Left: what to print -->
-      <div class="mb-6 space-y-6 lg:mb-0 print:hidden">
-        <section class="space-y-3 rounded-lg border border-stone-200 bg-white p-5">
-          <h2 class="text-sm font-medium text-stone-700">Einträge</h2>
-          <input
-            type="search"
-            aria-label="Eintrag suchen und hinzufügen"
-            placeholder="Eintrag suchen und hinzufügen"
-            [value]="query()"
-            (input)="query.set($any($event.target).value)"
-            class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-          />
+      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
+        <section class="space-y-3">
+          <h2 class="text-base font-semibold text-stone-900">Einträge</h2>
+          <div class="relative">
+            <input
+              #searchInput
+              type="search"
+              aria-label="Eintrag suchen und hinzufügen"
+              placeholder="Eintrag suchen und hinzufügen"
+              [value]="query()"
+              (input)="query.set($any($event.target).value)"
+              class="w-full rounded-md border border-stone-300 bg-white py-2 pl-3 pr-8 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+            @if (query()) {
+              <button
+                type="button"
+                aria-label="Suche leeren"
+                (mousedown)="$event.preventDefault(); clearSearch()"
+                class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-stone-400 hover:text-stone-700"
+              >
+                &times;
+              </button>
+            }
+          </div>
           @if (query().trim()) {
             <ul
               aria-label="Suchergebnisse"
-              class="max-h-60 overflow-y-auto rounded-md border border-stone-200 py-1 text-sm"
+              class="max-h-60 overflow-y-auto overscroll-contain rounded-md border border-stone-200 py-1 text-sm"
             >
               @for (e of results(); track e.id) {
                 <li>
@@ -74,7 +101,7 @@
           @if (rows().length) {
             <ul
               aria-label="Ausgewählte Einträge"
-              class="max-h-96 divide-y divide-stone-100 overflow-y-auto"
+              class="max-h-96 divide-y divide-stone-100 overflow-y-auto overscroll-contain"
             >
               @for (r of rows(); track r.key) {
                 <li class="space-y-2 py-2.5 text-sm">
@@ -225,7 +252,7 @@
           }
         </section>
 
-        <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-5">
+        <section class="space-y-4 border-t border-stone-200 pt-5">
           <div>
             <label for="print-template-all" class="mb-1 block text-sm font-medium text-stone-700"
               >Vorlage für alle setzen</label
@@ -302,65 +329,68 @@
             </div>
           }
         </section>
-
-        <section class="space-y-3 rounded-lg border border-stone-200 bg-white p-5">
-          @if (tooMany()) {
-            <p role="alert" class="text-sm text-red-700">{{ tooManyText }}</p>
-          } @else if (groups().length) {
-            <div class="space-y-1 text-sm text-stone-800" aria-live="polite">
-              <p class="font-medium">{{ summary() }}</p>
-              @if (groups().length > 1) {
-                <ul class="space-y-0.5 text-xs text-stone-600">
-                  @for (g of groups(); track g.template.id) {
-                    <li>{{ groupSummary(g) }}</li>
-                  }
-                </ul>
-                <p class="text-xs text-stone-500">Jede Vorlage beginnt auf einer neuen Seite.</p>
-              }
-            </div>
-            @if (differentFormats()) {
-              <p class="rounded-md bg-stone-100 px-3 py-2 text-xs text-stone-700">
-                Die Vorlagen nutzen verschiedene Bogenformate. Gekaufte Etikettenbögen sollten
-                getrennt gedruckt werden.
-              </p>
-            }
-          }
-          <button
-            type="button"
-            (click)="print()"
-            [disabled]="!groups().length || preparing()"
-            class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300"
-          >
-            {{ preparing() ? 'Bilder werden geladen ...' : 'Drucken' }}
-          </button>
-          <p class="text-xs text-stone-500">
-            Im Druckdialog A4 und 100 % (Tatsächliche Größe) wählen.
-          </p>
-        </section>
       </div>
 
-      <!-- Right: the sheets, the only part that is printed -->
-      <div class="space-y-8 print:space-y-0">
-        @for (g of groups(); track g.template.id; let first = $first) {
-          <div [class.print:break-before-page]="!first">
-            <h2 class="mb-2 text-sm font-medium text-stone-700 print:hidden">
-              {{ g.template.name }}
-              <span class="font-normal text-stone-500">({{ g.format.name }})</span>
-            </h2>
-            <app-label-sheets
-              [grid]="g.format"
-              [pages]="g.pages"
-              [padding]="g.template.padding"
-              [image]="g.template.image"
-              [scale]="0.6"
-            />
+      <!-- Fixed bottom print footer -->
+      <div class="shrink-0 space-y-2.5 border-t border-stone-200 bg-stone-50 p-4">
+        @if (tooMany()) {
+          <p role="alert" class="select-text text-sm text-red-700">{{ tooManyText }}</p>
+        } @else if (groups().length) {
+          <div class="space-y-1 text-sm text-stone-800" aria-live="polite">
+            <p class="font-medium">{{ summary() }}</p>
+            @if (groups().length > 1) {
+              <ul class="space-y-0.5 text-xs text-stone-600">
+                @for (g of groups(); track g.template.id) {
+                  <li>{{ groupSummary(g) }}</li>
+                }
+              </ul>
+              <p class="text-xs text-stone-500">Jede Vorlage beginnt auf einer neuen Seite.</p>
+            }
           </div>
-        } @empty {
-          <p class="text-sm text-stone-500 print:hidden">
-            Wähle links einen Eintrag, um die Vorschau zu sehen.
-          </p>
+          @if (differentFormats()) {
+            <p class="rounded-md bg-stone-200/70 px-3 py-2 text-xs text-stone-700">
+              Die Vorlagen nutzen verschiedene Bogenformate. Gekaufte Etikettenbögen sollten
+              getrennt gedruckt werden.
+            </p>
+          }
         }
+        <button
+          type="button"
+          (click)="print()"
+          [disabled]="!groups().length || preparing()"
+          class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+        >
+          {{ preparing() ? 'Bilder werden geladen ...' : 'Drucken' }}
+        </button>
+        <p class="text-xs text-stone-500">
+          Im Druckdialog A4 und 100 % (Tatsächliche Größe) wählen.
+        </p>
       </div>
     </div>
-  }
-</div>
+
+    <!-- Right: independently scrolling sheet preview, the only part that is printed -->
+    <div
+      class="min-w-0 flex-1 space-y-8 [scrollbar-gutter:stable] lg:overflow-y-auto lg:overscroll-contain lg:px-2 print:block print:space-y-0 print:overflow-visible print:p-0"
+    >
+      @for (g of groups(); track g.template.id; let first = $first) {
+        <div [class.print:break-before-page]="!first">
+          <h2 class="mb-2 text-base font-semibold text-stone-900 print:hidden">
+            {{ g.template.name }}
+            <span class="text-sm font-normal text-stone-500">({{ g.format.name }})</span>
+          </h2>
+          <app-label-sheets
+            [grid]="g.format"
+            [pages]="g.pages"
+            [padding]="g.template.padding"
+            [image]="g.template.image"
+            [scale]="0.6"
+          />
+        </div>
+      } @empty {
+        <p class="text-sm text-stone-500 print:hidden">
+          Wähle links einen Eintrag, um die Vorschau zu sehen.
+        </p>
+      }
+    </div>
+  </div>
+}

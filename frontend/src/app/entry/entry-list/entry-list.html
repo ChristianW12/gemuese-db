@@ -1,91 +1,125 @@
-<!-- Header row: title, active filters and controls share one line, so selecting
-     a filter does not push the cards down -->
-<div class="flex flex-wrap items-center gap-4 lg:flex-nowrap">
-  <h1 class="flex shrink-0 items-baseline gap-3 text-xl font-semibold text-stone-900">
-    Alle Einträge
-    @if (all().length) {
-      <span class="text-sm font-normal text-stone-500 tabular-nums">{{ countLabel() }}</span>
-    }
-  </h1>
-  <!-- Active filters on one line; when they do not fit, a button opens all of them -->
-  <app-active-filter-chips
-    [filters]="activeFilters()"
-    (remove)="toggleFilter($event.sectionId, $event.key)"
-  />
-  @if (all().length) {
-    <div class="flex shrink-0 flex-wrap items-center gap-4">
-      <!-- Reset sits left of the availability field and only appears while a filter is active -->
-      @if (anyFilter()) {
-        <button
-          type="button"
-          (click)="resetFilters()"
-          class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
-        >
-          Filter zurücksetzen
-        </button>
+<!-- Fixed page toolbar: title, active filters and controls stay pinned while scrolling -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+  <div class="flex flex-wrap items-center gap-4 lg:flex-nowrap">
+    <h1 class="flex shrink-0 items-baseline gap-3 text-xl font-semibold text-stone-900">
+      Alle Einträge
+      @if (all().length) {
+        <span class="text-sm font-normal text-stone-500 tabular-nums">{{ countLabel() }}</span>
       }
-      <!-- Availability: a field with the current position and the slider next to it -->
-      <div class="flex items-center gap-3">
-        <span
-          aria-live="polite"
-          class="w-36 rounded-md border border-stone-300 bg-white px-3 py-2 text-center text-sm font-medium text-stone-900"
-          >{{ availabilitySteps[availabilityIndex()].label }}</span
-        >
-        <app-step-slider
-          class="w-32"
-          label="Verfügbarkeit"
-          [valueText]="availabilitySteps[availabilityIndex()].label"
-          [stopCount]="availabilitySteps.length"
-          [index]="availabilityIndex()"
-          (indexChange)="setAvailability($event)"
-        />
+    </h1>
+    <!-- Active filters on one line; when they do not fit, a button opens all of them -->
+    <app-active-filter-chips
+      [filters]="activeFilters()"
+      (remove)="toggleFilter($event.sectionId, $event.key)"
+    />
+    @if (all().length) {
+      <div class="flex shrink-0 flex-wrap items-center gap-4">
+        <!-- Reset sits left of the availability field and only appears while a filter is active -->
+        @if (anyFilter()) {
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+          >
+            Filter zurücksetzen
+          </button>
+        }
+        <!-- Availability: a field with the current position and the slider next to it -->
+        <div class="flex items-center gap-3">
+          <span
+            aria-live="polite"
+            class="w-36 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-center text-sm font-medium text-stone-900"
+            >{{ availabilitySteps[availabilityIndex()].label }}</span
+          >
+          <app-step-slider
+            class="w-32"
+            label="Verfügbarkeit"
+            [valueText]="availabilitySteps[availabilityIndex()].label"
+            [stopCount]="availabilitySteps.length"
+            [index]="availabilityIndex()"
+            (indexChange)="setAvailability($event)"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <!-- On narrow windows the sidebar is hidden behind this button -->
+          <button
+            type="button"
+            (click)="filtersOpen.set(!filtersOpen())"
+            [attr.aria-expanded]="filtersOpen()"
+            class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50 lg:hidden"
+          >
+            Filter
+            @if (activeFilters().length) {
+              <span class="ml-1 text-green-800 tabular-nums">({{ activeFilters().length }})</span>
+            }
+          </button>
+          <div class="relative w-64">
+            <input
+              #searchInput
+              type="search"
+              aria-label="Einträge durchsuchen"
+              placeholder="Suchen"
+              [value]="query()"
+              (input)="setQuery($any($event.target).value)"
+              (keydown)="onSearchKeydown($event)"
+              class="w-full rounded-md border border-stone-300 bg-white py-1.5 pl-3 pr-8 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+            @if (query()) {
+              <button
+                type="button"
+                aria-label="Suche leeren"
+                (mousedown)="$event.preventDefault(); clearSearch()"
+                class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-stone-400 hover:text-stone-700"
+              >
+                &times;
+              </button>
+            }
+          </div>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <!-- On narrow windows the sidebar is hidden behind this button -->
-        <button
-          type="button"
-          (click)="filtersOpen.set(!filtersOpen())"
-          [attr.aria-expanded]="filtersOpen()"
-          class="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 lg:hidden"
-        >
-          Filter
-          @if (activeFilters().length) {
-            <span class="ml-1 text-green-800 tabular-nums">({{ activeFilters().length }})</span>
-          }
-        </button>
-        <input
-          type="search"
-          aria-label="Einträge durchsuchen"
-          placeholder="Suchen"
-          [value]="query()"
-          (input)="query.set($any($event.target).value)"
-          class="w-64 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-        />
-      </div>
-    </div>
-  }
+    }
+  </div>
 </div>
 
-@if (loading()) {
-  <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
-} @else if (error()) {
-  <p class="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">{{ error() }}</p>
-} @else if (!all().length) {
-  <div class="mt-10 rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
-    <p class="text-sm text-stone-600">Noch keine Einträge vorhanden.</p>
-    <a
-      routerLink="/eintraege/neu"
-      class="mt-4 inline-block rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800"
+<!-- Body below the toolbar: independent scroll panes with outer breathing space -->
+<div class="relative flex min-h-0 flex-1 overflow-hidden lg:gap-4 lg:p-4">
+  @if (loading()) {
+    @if (showLoading()) {
+      <p class="p-6 text-sm text-stone-500">Wird geladen ...</p>
+    }
+  } @else if (error()) {
+    <p
+      role="alert"
+      class="m-6 h-fit select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800"
     >
-      Ersten Eintrag anlegen
-    </a>
-  </div>
-} @else {
-  <div class="mt-6 lg:flex lg:items-start lg:gap-8">
-    <!-- Filter sidebar: always visible and sticky from lg, toggleable below -->
+      {{ error() }}
+    </p>
+  } @else if (!all().length) {
+    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">
+      <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
+        <p class="text-sm text-stone-600">Noch keine Einträge vorhanden.</p>
+        <a
+          routerLink="/eintraege/neu"
+          class="mt-4 inline-block rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800"
+        >
+          Ersten Eintrag anlegen
+        </a>
+      </div>
+    </div>
+  } @else {
+    @if (filtersOpen()) {
+      <button
+        type="button"
+        aria-label="Filter schließen"
+        (click)="filtersOpen.set(false)"
+        class="absolute inset-0 z-10 bg-stone-900/20 lg:hidden"
+      ></button>
+    }
+
+    <!-- Filter sidebar: framed pane on lg+, inset drawer below lg -->
     <aside
       aria-label="Filter"
-      class="mb-6 w-full shrink-0 lg:sticky lg:top-20 lg:mb-0 lg:block lg:max-h-[calc(100vh-6rem)] lg:w-64 lg:overflow-y-auto"
+      class="absolute inset-y-3 left-3 z-20 w-72 shrink-0 overflow-y-auto overscroll-contain rounded-lg border border-stone-200 bg-white shadow-lg [scrollbar-gutter:stable] lg:static lg:z-auto lg:block lg:w-64 lg:shadow-none"
       [class.hidden]="!filtersOpen()"
     >
       <app-entry-filter-sidebar
@@ -95,7 +129,11 @@
       />
     </aside>
 
-    <div class="min-w-0 flex-1">
+    <div
+      #cardsPane
+      (scroll)="onCardsScroll($event)"
+      class="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-gutter:stable] lg:px-2 lg:py-0"
+    >
       @if (!filtered().length) {
         @if (anyFilter()) {
           <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
@@ -118,6 +156,7 @@
             <li>
               <a
                 [routerLink]="['/eintraege', e.id]"
+                (contextmenu)="openCardMenu($event, e)"
                 class="block overflow-hidden rounded-lg border border-stone-200 bg-white hover:border-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
               >
                 @if (e.coverUrl) {
@@ -157,5 +196,7 @@
         </ul>
       }
     </div>
-  </div>
-}
+  }
+</div>
+
+<app-popup-menu [items]="cardMenuItems()" />

@@ -57,7 +57,7 @@ import type { ActiveFilter } from '../entry-filter';
           class="absolute right-0 top-full z-30 mt-2 w-80 rounded-lg border border-stone-200 bg-white p-2 shadow-lg"
         >
           <p class="px-2 py-1 text-xs font-medium text-stone-500">Angewendete Filter</p>
-          <ul class="max-h-80 overflow-y-auto">
+          <ul class="max-h-80 overflow-y-auto overscroll-contain">
             @for (f of filters(); track f.sectionId + ':' + f.key) {
               <li
                 class="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50"

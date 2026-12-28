@@ -103,9 +103,11 @@ func main() {
 
 	// 5. Open the main window.
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Gemüse-DB",
-		Width:  1200,
-		Height: 800,
+		Title:     "Gemüse-DB",
+		Width:     1200,
+		Height:    800,
+		MinWidth:  800,
+		MinHeight: 560,
 		// Matches the page background (Tailwind stone-50), so nothing flashes dark at startup.
 		BackgroundColour: application.NewRGB(250, 250, 249),
 		URL:              "/",

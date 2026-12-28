@@ -285,6 +285,40 @@ describe('LabelPrint', () => {
     expect(button('Drucken').disabled).toBe(false);
   });
 
+  it('prints a count that is still being typed with Ctrl+P', async () => {
+    const { el, update } = await render({ eintrag: '1' });
+    const printed: number[][] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => void printed.push(sheets(el)));
+    const field = el.querySelector<HTMLInputElement>('[aria-label="Anzahl für „Ochsenherz“"]')!;
+    // Browsers fire change when a field with typed text loses the focus, jsdom does not.
+    field.addEventListener('blur', () => field.dispatchEvent(new Event('change')));
+    const pressCtrlP = async () => {
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await update();
+    };
+    field.focus();
+    field.value = '5';
+    await pressCtrlP();
+    expect(printed).toEqual([[5]]);
+    expect(document.activeElement).toBe(field);
+
+    // Also prints when nothing has changed since.
+    await pressCtrlP();
+    expect(printed).toEqual([[5], [5]]);
+  });
+
+  it('clears the search with the keyboard', async () => {
+    const { el, enter, update } = await render();
+    await enter('[type="search"]', 'Afra', 'input');
+    // Enter and Space only fire click, no mousedown.
+    el.querySelector<HTMLButtonElement>('[aria-label="Suche leeren"]')!.click();
+    await update();
+    expect(el.querySelector<HTMLInputElement>('[type="search"]')!.value).toBe('');
+    expect(el.querySelector('[aria-label="Suchergebnisse"]')).toBeNull();
+  });
+
   it('asks for a template first', async () => {
     const { el } = await render({}, []);
     expect(el.textContent).toContain('Erste Vorlage anlegen');

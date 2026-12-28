@@ -1,6 +1,7 @@
 import {
   Component,
   DestroyRef,
+  Injector,
   OnInit,
   computed,
   effect,
@@ -19,6 +20,7 @@ import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { delayedLoading } from '../../shared/delayed-loading';
 import { DragReorder, moveItem } from '../../shared/drag-reorder';
 import { errorMessage } from '../../shared/errors';
+import { keepFocus, leaveField, refocus } from '../../shared/focus';
 import { ToastService } from '../../shared/toast/toast.service';
 import {
   ColumnChoice,
@@ -90,6 +92,7 @@ export class TemplateBuilder implements OnInit {
   private readonly entries = inject(EntryService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
   protected readonly Kind = Kind;
   protected readonly alignments = [
@@ -456,6 +459,7 @@ export class TemplateBuilder implements OnInit {
     const target = index + delta;
     if (target < 0 || target >= this.fields().length) return;
     this.reorderField(index, target);
+    keepFocus(this.injector);
   }
 
   /** Moves a field from one index to another (used by drag-and-drop). */
@@ -548,12 +552,14 @@ export class TemplateBuilder implements OnInit {
   }
 
   /** Ctrl+S saves the template when there are unsaved changes. */
-  protected onKeydown(event: KeyboardEvent): void {
+  protected async onKeydown(event: KeyboardEvent): Promise<void> {
     const mod = event.ctrlKey || event.metaKey;
     if (!mod || event.altKey || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
-    if (!this.ready() || !this.dirty()) return;
-    void this.save(event);
+    // Number fields take over the typed text only when they are left.
+    const field = leaveField();
+    if (this.dirty()) await this.save(event);
+    refocus(field);
   }
 
   protected async save(event: Event): Promise<void> {

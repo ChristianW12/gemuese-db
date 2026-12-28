@@ -391,6 +391,43 @@ describe('TemplateBuilder', () => {
     );
   });
 
+  it('saves a number that is still being typed with Ctrl+S', async () => {
+    const { fixture, el, labels } = await render('2');
+    const field = el.querySelector<HTMLInputElement>('#template-padding')!;
+    // Browsers fire change when a field with typed text loses the focus, jsdom does not.
+    field.addEventListener('blur', () => field.dispatchEvent(new Event('change')));
+    field.focus();
+    field.value = '5';
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await settle(fixture);
+    expect(labels.updateTemplate).toHaveBeenCalledTimes(1);
+    expect(labels.updateTemplate.mock.calls[0][1].padding).toBe(5);
+  });
+
+  it('keeps the cursor in the field when Ctrl+S has nothing to save', async () => {
+    const { fixture, el, labels } = await render('2');
+    const field = el.querySelector<HTMLInputElement>('#template-name')!;
+    field.focus();
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await settle(fixture);
+    expect(labels.updateTemplate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('keeps the focus on the handle when a field moves up', async () => {
+    const { fixture, el } = await render('2');
+    const handle = el.querySelector<HTMLElement>('[aria-label="„Farbe“ ziehen zum Sortieren"]')!;
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true }));
+    await settle(fixture);
+    expect(fieldNames(el)).toEqual(['Farbe', 'Name']);
+    expect(document.activeElement).toBe(handle);
+  });
+
   it('updates instead of creating twice when saving a default failed', async () => {
     const { fixture, el, labels } = await render();
     await setName(fixture, 'Neu');

@@ -16,6 +16,7 @@ import { Combobox, ComboboxItem } from '../../shared/combobox/combobox';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
 import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
+import { leaveField, refocus } from '../../shared/focus';
 import { MonthPicker } from '../../shared/month-picker/month-picker';
 import { Suggestion, SuggestInput } from '../../shared/suggest-input/suggest-input';
 import { ToastService } from '../../shared/toast/toast.service';
@@ -147,6 +148,9 @@ export class EntryForm implements OnInit {
   /** IDs of images imported in this form that are not saved yet. */
   private readonly unsavedImageIds = new Set<number>();
 
+  /** Select values that are being created right now; saving waits for them. */
+  private readonly creations = new Set<Promise<boolean>>();
+
   private readonly leaveDialog = viewChild.required<ConfirmDialog>('leaveDialog');
   private answerLeave: ((leave: boolean) => void) | null = null;
 
@@ -185,12 +189,14 @@ export class EntryForm implements OnInit {
   }
 
   /** Ctrl+S saves the form when there are unsaved changes. */
-  protected onKeydown(event: KeyboardEvent): void {
+  protected async onKeydown(event: KeyboardEvent): Promise<void> {
     const mod = event.ctrlKey || event.metaKey;
     if (!mod || event.altKey || event.key.toLowerCase() !== 's') return;
     event.preventDefault();
-    if (this.loading() || !this.dirty()) return;
-    void this.save(event);
+    // Select fields take over the typed text only when they are left.
+    const field = leaveField();
+    if (!this.loading() && this.dirty()) await this.save(event);
+    refocus(field);
   }
 
   /** Creates a type typed into the type combobox and selects it. */
@@ -205,14 +211,20 @@ export class EntryForm implements OnInit {
 
   /** Creates a value typed into a select field and selects it. Returns false on failure. */
   protected async createOption(attributeId: number, name: string): Promise<boolean> {
-    try {
-      const o = await this.schema.createOption(attributeId, name);
-      this.setOption(attributeId, { id: o.id, name: o.name });
-      return true;
-    } catch (err) {
-      this.error.set(errorMessage(err));
-      return false;
-    }
+    const creation = this.schema.createOption(attributeId, name).then(
+      (o) => {
+        this.setOption(attributeId, { id: o.id, name: o.name });
+        return true;
+      },
+      (err) => {
+        this.error.set(errorMessage(err));
+        return false;
+      },
+    );
+    this.creations.add(creation);
+    const created = await creation;
+    this.creations.delete(creation);
+    return created;
   }
 
   /** Selects an option. One of another type (negative id) is created in this column first. */
@@ -271,20 +283,22 @@ export class EntryForm implements OnInit {
     const type = this.plantType();
     if (this.nameMissing() || !type) return;
 
-    const input: Input = {
-      name: this.name(),
-      number: this.number(),
-      description: this.description(),
-      plantTypeId: type.id,
-      available: this.available(),
-      values: toValueInputs(this.attributes(), this.values()),
-      imageIds: this.imageList().map((img) => img.id),
-      coverImageId: this.coverId(),
-    };
-
     this.saving.set(true);
     this.error.set('');
     try {
+      // If a value could not be created, the error is already shown.
+      if ((await Promise.all(this.creations)).includes(false)) return;
+
+      const input: Input = {
+        name: this.name(),
+        number: this.number(),
+        description: this.description(),
+        plantTypeId: type.id,
+        available: this.available(),
+        values: toValueInputs(this.attributes(), this.values()),
+        imageIds: this.imageList().map((img) => img.id),
+        coverImageId: this.coverId(),
+      };
       const id = this.id();
       const saved =
         id === undefined

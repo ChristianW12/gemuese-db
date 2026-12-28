@@ -1,7 +1,9 @@
 import {
   Component,
   ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -15,6 +17,7 @@ import { Entry, EntryService, Summary } from '../../entry/entry.service';
 import { SchemaService } from '../../schema/schema.service';
 import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
+import { leaveField, refocus } from '../../shared/focus';
 import { formatNumber } from '../../shared/format';
 import { fuzzyFilter } from '../../shared/fuzzy';
 import {
@@ -78,6 +81,7 @@ export class LabelPrint implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
@@ -478,7 +482,7 @@ export class LabelPrint implements OnInit {
   protected readonly preparing = signal(false);
 
   /** Ctrl+F / Ctrl+K focuses the entry search field; Ctrl+P starts label printing. */
-  protected onKeydown(event: KeyboardEvent): void {
+  protected async onKeydown(event: KeyboardEvent): Promise<void> {
     const mod = event.ctrlKey || event.metaKey;
     if (!mod || event.altKey) return;
     const key = event.key.toLowerCase();
@@ -490,7 +494,14 @@ export class LabelPrint implements OnInit {
       input.select();
     } else if (key === 'p') {
       event.preventDefault();
-      void this.print();
+      // Number fields take over the typed text only when they are left. The sheets
+      // show it after the next rendering, and only then may they be printed.
+      const field = leaveField();
+      await new Promise<void>((resolve) =>
+        afterNextRender(() => resolve(), { injector: this.injector }),
+      );
+      await this.print();
+      refocus(field);
     }
   }
 

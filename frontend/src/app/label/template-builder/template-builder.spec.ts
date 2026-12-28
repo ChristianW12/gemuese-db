@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { EntryService } from '../../entry/entry.service';
 import { testEntries, testTypes } from '../../entry/entry-list/entry-list.test-data';
 import { SchemaService } from '../../schema/schema.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { NO_IMAGE, newField } from '../label-fields';
 import { Kind, LabelService, SheetFormat, Template, TemplateInput } from '../label.service';
 import { testEntry, settle, testFormats, testTemplates } from '../label.test-data';
@@ -126,6 +127,14 @@ describe('TemplateBuilder', () => {
 
     // Move "Kochtyp" up and keep its line when a type does not have it.
     await click(fixture, el.querySelector<HTMLElement>('[aria-label="„Kochtyp“ nach oben"]')!);
+    expect(fieldNames(el)).toEqual(['Name', 'Kochtyp', 'Farbe']);
+    // The drag handle also moves with ArrowDown / ArrowUp when focused.
+    const handle = el.querySelector<HTMLElement>('[aria-label="„Kochtyp“ ziehen zum Sortieren"]')!;
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    await settle(fixture);
+    expect(fieldNames(el)).toEqual(['Name', 'Farbe', 'Kochtyp']);
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true }));
+    await settle(fixture);
     expect(fieldNames(el)).toEqual(['Name', 'Kochtyp', 'Farbe']);
     const kochtyp = byText(el, '[aria-label="Felder auf dem Etikett"] > li', 'Kochtyp');
     await click(fixture, option(kochtyp, 'Ausblenden, wenn nicht vorhanden'));
@@ -361,9 +370,25 @@ describe('TemplateBuilder', () => {
   it('shows an error of the backend and stays on the page', async () => {
     const { fixture, el, labels, navigate } = await render();
     labels.createTemplate.mockRejectedValueOnce(new Error('Der Name darf nicht leer sein'));
+    await setName(fixture, '   ');
     await submit(fixture);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('nicht leer');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps Save disabled until changed and shows a toast after saving', async () => {
+    const { fixture, el } = await render('2');
+    const toast = TestBed.inject(ToastService);
+    const saveButton = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(saveButton.disabled).toBe(true);
+
+    await setName(fixture, 'Tomaten aktualisiert');
+    expect(saveButton.disabled).toBe(false);
+
+    await submit(fixture);
+    expect(toast.toasts().map((t) => t.title)).toContain(
+      'Vorlage „Tomaten aktualisiert“ gespeichert',
+    );
   });
 
   it('updates instead of creating twice when saving a default failed', async () => {

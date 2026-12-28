@@ -1,245 +1,271 @@
-<div class="mx-auto max-w-3xl">
-  <h1 class="text-xl font-semibold text-stone-900">
-    {{ isEdit() ? 'Eintrag bearbeiten' : 'Neuer Eintrag' }}
-  </h1>
+<!-- Fixed top toolbar -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+  <div class="flex items-center gap-3">
+    <a
+      [routerLink]="cancelLink()"
+      class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+      >&larr; {{ isEdit() ? 'Eintrag' : 'Alle Einträge' }}</a
+    >
+    <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+    <h1 class="text-lg font-semibold text-stone-900">
+      {{ isEdit() ? 'Eintrag bearbeiten' : 'Neuer Eintrag' }}
+    </h1>
+    @if (dirty()) {
+      <span class="text-xs text-stone-500">Nicht gespeicherte Änderungen</span>
+    }
+  </div>
+</div>
 
-  @if (loading()) {
-    <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
-  } @else {
-    <form (submit)="save($event)" novalidate class="mt-6 space-y-8">
-      <!-- Basic data -->
-      <section class="space-y-5 rounded-lg border border-stone-200 bg-white p-6">
-        <div>
-          <label for="name" class="mb-1 block text-sm font-medium text-stone-700">Name</label>
-          <input
-            id="name"
-            type="text"
-            maxlength="200"
-            [value]="name()"
-            (input)="name.set($any($event.target).value)"
-            (blur)="nameTouched.set(true)"
-            [attr.aria-invalid]="nameTouched() && nameMissing()"
-            placeholder="z. B. Tomate vom Südbeet"
-            class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-          />
-          @if (nameTouched() && nameMissing()) {
-            <p class="mt-1 text-sm text-red-700">Bitte einen Namen eingeben.</p>
-          }
-        </div>
-
-        <div class="max-w-sm">
-          <label for="number" class="mb-1 block text-sm font-medium text-stone-700">Nummer</label>
-          <input
-            id="number"
-            type="text"
-            maxlength="100"
-            [value]="number()"
-            (input)="number.set($any($event.target).value)"
-            placeholder="z. B. T-01"
-            class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-          />
-        </div>
-
-        <div class="max-w-sm">
-          <app-combobox
-            label="Obst-/Gemüse-Art"
-            placeholder="Art suchen"
-            [items]="typeItems()"
-            [(value)]="plantType"
-            (create)="createType($event)"
-          />
-          @if (typeTouched() && typeMissing()) {
-            <p class="mt-1 text-sm text-red-700">Bitte eine Art wählen.</p>
-          }
-        </div>
-        <label
-          class="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-stone-700"
-        >
-          <input
-            type="checkbox"
-            [checked]="available()"
-            (change)="available.set($any($event.target).checked)"
-            class="h-4 w-4 accent-green-700"
-          />
-          Verfügbar
-        </label>
-        @if (typeChangeWarning(); as warning) {
-          <p
-            class="rounded-md border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
-          >
-            {{ warning }}
-          </p>
-        }
-      </section>
-
-      <!-- Columns of the chosen type -->
-      @if (plantType(); as type) {
+@if (loading()) {
+  @if (showLoading()) {
+    <p class="p-6 text-sm text-stone-500">Wird geladen ...</p>
+  }
+} @else {
+  <form (submit)="save($event)" novalidate class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <!-- Scrollable middle body -->
+    <div
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 [scrollbar-gutter:stable]"
+    >
+      <div class="mx-auto max-w-3xl space-y-6">
+        <!-- Basic data -->
         <section class="space-y-5 rounded-lg border border-stone-200 bg-white p-6">
-          <h2 class="text-sm font-medium text-stone-700">Eigenschaften ({{ type.name }})</h2>
+          <div>
+            <label for="name" class="mb-1 block text-sm font-medium text-stone-700">Name</label>
+            <input
+              id="name"
+              type="text"
+              maxlength="200"
+              [value]="name()"
+              (input)="name.set($any($event.target).value)"
+              (blur)="nameTouched.set(true)"
+              [attr.aria-invalid]="nameTouched() && nameMissing()"
+              placeholder="z. B. Tomate vom Südbeet"
+              class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+            @if (nameTouched() && nameMissing()) {
+              <p class="mt-1 text-sm text-red-700">Bitte einen Namen eingeben.</p>
+            }
+          </div>
 
-          @if (attributes().length) {
-            <div class="grid gap-5 sm:grid-cols-2">
-              @for (a of attributes(); track a.id) {
-                @let fieldId = 'attr-' + a.id;
-                <div>
-                  @switch (a.fieldType) {
-                    @case (FieldType.FieldSelect) {
-                      <app-combobox
-                        [label]="a.name"
-                        [placeholder]="a.name + ' suchen'"
-                        [items]="optionItems()[a.id] ?? []"
-                        [value]="values().options[a.id] ?? null"
-                        (valueChange)="chooseOption(a.id, $event)"
-                        (create)="createOption(a.id, $event)"
-                      />
-                    }
-                    @case (FieldType.FieldBoolean) {
-                      <label
-                        [for]="fieldId"
-                        class="mb-1 block text-sm font-medium text-stone-700"
-                        >{{ a.name }}</label
-                      >
-                      <!-- Three states, so "Nein" can be told apart from "not filled" -->
-                      <select
-                        [id]="fieldId"
-                        (change)="setText(a.id, $any($event.target).value)"
-                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-                      >
-                        <option value="" [selected]="!values().text[a.id]">–</option>
-                        <option value="1" [selected]="values().text[a.id] === '1'">Ja</option>
-                        <option value="0" [selected]="values().text[a.id] === '0'">Nein</option>
-                      </select>
-                    }
-                    @case (FieldType.FieldMonths) {
-                      <app-month-picker
-                        [label]="a.name"
-                        [value]="values().text[a.id] ?? ''"
-                        (valueChange)="setText(a.id, $event)"
-                      />
-                    }
-                    @case (FieldType.FieldDate) {
-                      <label
-                        [for]="fieldId"
-                        class="mb-1 block text-sm font-medium text-stone-700"
-                        >{{ a.name }}</label
-                      >
-                      <input
-                        [id]="fieldId"
-                        type="date"
-                        [value]="values().text[a.id] ?? ''"
-                        (input)="setText(a.id, $any($event.target).value)"
-                        class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-                      />
-                    }
-                    @default {
-                      <label
-                        [for]="fieldId"
-                        class="mb-1 block text-sm font-medium text-stone-700"
-                        >{{ a.name }}</label
-                      >
-                      <!-- Numbers use a text field: type="number" would report invalid input
-                           as empty, and the backend accepts both "12,5" and "12.5". -->
-                      <app-suggest-input
-                        [inputId]="fieldId"
-                        [inputMode]="a.fieldType === FieldType.FieldNumber ? 'decimal' : null"
-                        [placeholder]="a.fieldType === FieldType.FieldNumber ? 'z. B. 12,5' : ''"
-                        [maxLength]="a.fieldType === FieldType.FieldNumber ? 50 : 1000"
-                        [suggestions]="textSuggestions()[a.id] ?? []"
-                        [value]="values().text[a.id] ?? ''"
-                        (valueChange)="setText(a.id, $event)"
-                      />
-                    }
-                  }
-                </div>
-              }
-            </div>
-          } @else {
-            <p class="text-sm text-stone-500">
-              Für „{{ type.name }}“ sind noch keine Spalten festgelegt. Du kannst sie unter
-              <a
-                routerLink="/schema"
-                [queryParams]="{ art: type.id }"
-                class="font-medium text-green-800 hover:underline"
-                >Arten &amp; Schema</a
-              >
-              anlegen. Ungespeicherte Eingaben in diesem Formular gehen dabei verloren.
+          <div class="max-w-sm">
+            <label for="number" class="mb-1 block text-sm font-medium text-stone-700">Nummer</label>
+            <input
+              id="number"
+              type="text"
+              maxlength="100"
+              [value]="number()"
+              (input)="number.set($any($event.target).value)"
+              placeholder="z. B. T-01"
+              class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+          </div>
+
+          <div class="max-w-sm">
+            <app-combobox
+              label="Obst-/Gemüse-Art"
+              placeholder="Art suchen"
+              [items]="typeItems()"
+              [(value)]="plantType"
+              (create)="createType($event)"
+            />
+            @if (typeTouched() && typeMissing()) {
+              <p class="mt-1 text-sm text-red-700">Bitte eine Art wählen.</p>
+            }
+          </div>
+          <label
+            class="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-stone-700"
+          >
+            <input
+              type="checkbox"
+              [checked]="available()"
+              (change)="available.set($any($event.target).checked)"
+              class="h-4 w-4 accent-green-700"
+            />
+            Verfügbar
+          </label>
+          @if (typeChangeWarning(); as warning) {
+            <p
+              class="rounded-md border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
+            >
+              {{ warning }}
             </p>
           }
         </section>
-      }
 
-      <section class="rounded-lg border border-stone-200 bg-white p-6">
-        <div>
-          <label for="description" class="mb-1 block text-sm font-medium text-stone-700"
-            >Beschreibung</label
-          >
-          <textarea
-            id="description"
-            rows="5"
-            [value]="description()"
-            (input)="description.set($any($event.target).value)"
-            class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-          ></textarea>
-        </div>
-      </section>
+        <!-- Columns of the chosen type -->
+        @if (plantType(); as type) {
+          <section class="space-y-5 rounded-lg border border-stone-200 bg-white p-6">
+            <h2 class="text-base font-semibold text-stone-900">Eigenschaften ({{ type.name }})</h2>
 
-      <!-- Images -->
-      <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
-        <h2 class="text-sm font-medium text-stone-700">Bilder</h2>
-
-        <app-image-drop-zone [busy]="importing()" (files)="importFiles($event)" />
-
-        @if (importErrors().length) {
-          <ul class="space-y-1 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
-            @for (msg of importErrors(); track $index) {
-              <li>{{ msg }}</li>
+            @if (attributes().length) {
+              <div class="grid gap-5 sm:grid-cols-2">
+                @for (a of attributes(); track a.id) {
+                  @let fieldId = 'attr-' + a.id;
+                  <div>
+                    @switch (a.fieldType) {
+                      @case (FieldType.FieldSelect) {
+                        <app-combobox
+                          [label]="a.name"
+                          [placeholder]="a.name + ' suchen'"
+                          [items]="optionItems()[a.id] ?? []"
+                          [value]="values().options[a.id] ?? null"
+                          (valueChange)="chooseOption(a.id, $event)"
+                          (create)="createOption(a.id, $event)"
+                        />
+                      }
+                      @case (FieldType.FieldBoolean) {
+                        <label
+                          [for]="fieldId"
+                          class="mb-1 block text-sm font-medium text-stone-700"
+                          >{{ a.name }}</label
+                        >
+                        <!-- Three states, so "Nein" can be told apart from "not filled" -->
+                        <select
+                          [id]="fieldId"
+                          (change)="setText(a.id, $any($event.target).value)"
+                          class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                        >
+                          <option value="" [selected]="!values().text[a.id]">–</option>
+                          <option value="1" [selected]="values().text[a.id] === '1'">Ja</option>
+                          <option value="0" [selected]="values().text[a.id] === '0'">Nein</option>
+                        </select>
+                      }
+                      @case (FieldType.FieldMonths) {
+                        <app-month-picker
+                          [label]="a.name"
+                          [value]="values().text[a.id] ?? ''"
+                          (valueChange)="setText(a.id, $event)"
+                        />
+                      }
+                      @case (FieldType.FieldDate) {
+                        <label
+                          [for]="fieldId"
+                          class="mb-1 block text-sm font-medium text-stone-700"
+                          >{{ a.name }}</label
+                        >
+                        <input
+                          [id]="fieldId"
+                          type="date"
+                          [value]="values().text[a.id] ?? ''"
+                          (input)="setText(a.id, $any($event.target).value)"
+                          class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+                        />
+                      }
+                      @default {
+                        <label
+                          [for]="fieldId"
+                          class="mb-1 block text-sm font-medium text-stone-700"
+                          >{{ a.name }}</label
+                        >
+                        <!-- Numbers use a text field: type="number" would report invalid input
+                             as empty, and the backend accepts both "12,5" and "12.5". -->
+                        <app-suggest-input
+                          [inputId]="fieldId"
+                          [inputMode]="a.fieldType === FieldType.FieldNumber ? 'decimal' : null"
+                          [placeholder]="a.fieldType === FieldType.FieldNumber ? 'z. B. 12,5' : ''"
+                          [maxLength]="a.fieldType === FieldType.FieldNumber ? 50 : 1000"
+                          [suggestions]="textSuggestions()[a.id] ?? []"
+                          [value]="values().text[a.id] ?? ''"
+                          (valueChange)="setText(a.id, $event)"
+                        />
+                      }
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="text-sm text-stone-500">
+                Für „{{ type.name }}“ sind noch keine Spalten festgelegt. Du kannst sie unter
+                <a
+                  routerLink="/schema"
+                  [queryParams]="{ art: type.id }"
+                  class="font-medium text-green-800 hover:underline"
+                  >Arten &amp; Schema</a
+                >
+                anlegen. Ungespeicherte Eingaben in diesem Formular gehen dabei verloren.
+              </p>
             }
-          </ul>
+          </section>
         }
 
-        @if (imageList().length) {
-          <ul class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            @for (img of imageList(); track img.id) {
-              <li
-                class="overflow-hidden rounded-md border"
-                [class]="coverId() === img.id ? 'border-green-700' : 'border-stone-200'"
-              >
-                <img
-                  [src]="img.url"
-                  alt=""
-                  class="aspect-square w-full bg-stone-100 object-cover"
-                />
-                <div class="flex items-center justify-between gap-1 px-2 py-1.5 text-xs">
-                  @if (coverId() === img.id) {
-                    <span class="font-medium text-green-800">Cover</span>
-                  } @else {
+        <section class="rounded-lg border border-stone-200 bg-white p-6">
+          <div>
+            <label for="description" class="mb-2 block text-base font-semibold text-stone-900"
+              >Beschreibung</label
+            >
+            <textarea
+              id="description"
+              rows="5"
+              [value]="description()"
+              (input)="description.set($any($event.target).value)"
+              class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            ></textarea>
+          </div>
+        </section>
+
+        <!-- Images -->
+        <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
+          <h2 class="text-base font-semibold text-stone-900">Bilder</h2>
+
+          <app-image-drop-zone [busy]="importing()" (files)="importFiles($event)" />
+
+          @if (importErrors().length) {
+            <ul class="select-text space-y-1 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+              @for (msg of importErrors(); track $index) {
+                <li>{{ msg }}</li>
+              }
+            </ul>
+          }
+
+          @if (imageList().length) {
+            <ul class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              @for (img of imageList(); track img.id) {
+                <li
+                  class="overflow-hidden rounded-md border"
+                  [class]="coverId() === img.id ? 'border-green-700' : 'border-stone-200'"
+                >
+                  <img
+                    [src]="img.url"
+                    alt=""
+                    class="aspect-square w-full bg-stone-100 object-cover"
+                  />
+                  <div class="flex items-center justify-between gap-1 px-2 py-1.5 text-xs">
+                    @if (coverId() === img.id) {
+                      <span class="font-medium text-green-800">Cover</span>
+                    } @else {
+                      <button
+                        type="button"
+                        (click)="coverId.set(img.id)"
+                        class="text-stone-600 hover:text-stone-900"
+                      >
+                        Als Cover
+                      </button>
+                    }
                     <button
                       type="button"
-                      (click)="coverId.set(img.id)"
-                      class="text-stone-600 hover:text-stone-900"
+                      (click)="removeImage(img)"
+                      class="text-stone-500 hover:text-red-700"
                     >
-                      Als Cover
+                      Entfernen
                     </button>
-                  }
-                  <button
-                    type="button"
-                    (click)="removeImage(img)"
-                    class="text-stone-500 hover:text-red-700"
-                  >
-                    Entfernen
-                  </button>
-                </div>
-              </li>
-            }
-          </ul>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        @if (error()) {
+          <p role="alert" class="select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ error() }}
+          </p>
         }
-      </section>
+      </div>
+    </div>
 
-      @if (error()) {
-        <p class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">{{ error() }}</p>
-      }
-
-      <div class="flex justify-end gap-2">
+    <!-- Fixed bottom action bar -->
+    <div class="shrink-0 border-t border-stone-200 bg-white px-6 py-3">
+      <div class="mx-auto flex max-w-3xl items-center justify-end gap-2">
         <a
           [routerLink]="cancelLink()"
           class="rounded-md px-4 py-2 text-sm text-stone-700 hover:bg-stone-100"
@@ -248,12 +274,21 @@
         </a>
         <button
           type="submit"
-          [disabled]="saving() || importing()"
-          class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+          [disabled]="saving() || importing() || !dirty()"
+          class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
         >
           {{ saving() ? 'Wird gespeichert ...' : 'Speichern' }}
         </button>
       </div>
-    </form>
-  }
-</div>
+    </div>
+  </form>
+}
+
+<app-confirm-dialog
+  #leaveDialog
+  title="Änderungen verwerfen?"
+  message="Das Formular hat Änderungen, die noch nicht gespeichert sind."
+  confirmLabel="Verwerfen"
+  (confirmed)="leave(true)"
+  (closed)="leave(false)"
+/>

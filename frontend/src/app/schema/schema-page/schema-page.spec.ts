@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { testTypes } from '../../entry/entry-list/entry-list.test-data';
+import { ToastService } from '../../shared/toast/toast.service';
 import { SchemaService } from '../schema.service';
 import { SchemaPage } from './schema-page';
 
@@ -106,9 +107,13 @@ describe('SchemaPage', () => {
   });
 
   it('still allows completely new columns', async () => {
-    const { type, submit } = await columnForm();
+    const { type, submit, button } = await columnForm();
+    const toast = TestBed.inject(ToastService);
+    expect(button.disabled).toBe(true);
     await type('Wuchsform');
+    expect(button.disabled).toBe(false);
     await submit();
     expect(created).toEqual([[1, 'Wuchsform', 'select']]);
+    expect(toast.toasts().map((t) => t.title)).toContain('Spalte „Wuchsform“ hinzugefügt');
   });
 });

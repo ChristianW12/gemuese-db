@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { ToastService } from '../../shared/toast/toast.service';
 import { LabelService, SheetFormatInput } from '../label.service';
 import { settle, testFormats } from '../label.test-data';
 import { SheetFormatPage } from './sheet-format-page';
@@ -96,5 +97,18 @@ describe('SheetFormatPage', () => {
     button('Zum Ausschneiden').click();
     await update();
     expect(button('Löschen').disabled).toBe(false);
+  });
+
+  it('keeps Save disabled until changed and shows a toast after saving', async () => {
+    const { button, type, submit } = await render();
+    const toast = TestBed.inject(ToastService);
+    expect(button('Speichern').disabled).toBe(true);
+
+    await type('labelWidth', '65');
+    expect(button('Speichern').disabled).toBe(false);
+
+    await submit();
+    expect(button('Speichern').disabled).toBe(true);
+    expect(toast.toasts().map((t) => t.title)).toContain('Bogenformat „3 x 8“ gespeichert');
   });
 });

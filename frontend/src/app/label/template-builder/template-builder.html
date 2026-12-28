@@ -1,34 +1,93 @@
-<div class="mx-auto max-w-[1600px]">
-  <a routerLink="/etiketten" class="text-sm text-stone-500 hover:text-stone-900"
-    >&larr; Etiketten</a
-  >
-  <h1 class="mt-4 text-xl font-semibold text-stone-900">
-    {{ id() ? 'Vorlage bearbeiten' : 'Neue Vorlage' }}
-  </h1>
+@if (loading() || !ready()) {
+  <!-- Fixed top toolbar while loading or on error (no form element here) -->
+  <div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+    <div class="flex items-center gap-3">
+      <a
+        routerLink="/etiketten"
+        class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+        >&larr; Etiketten</a
+      >
+      <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+      <h1 class="text-lg font-semibold text-stone-900">
+        {{ id() ? 'Vorlage bearbeiten' : 'Neue Vorlage' }}
+      </h1>
+    </div>
+  </div>
+  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">
+    @if (loading()) {
+      @if (showLoading()) {
+        <p class="text-sm text-stone-500">Wird geladen ...</p>
+      }
+    } @else {
+      <p role="alert" class="select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+        {{ error() }}
+      </p>
+    }
+  </div>
+} @else {
+  <form (submit)="save($event)" novalidate class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <!-- Fixed top toolbar -->
+    <div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <a
+            routerLink="/etiketten"
+            class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+            >&larr; Etiketten</a
+          >
+          <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+          <h1 class="text-lg font-semibold text-stone-900">
+            {{ id() ? 'Vorlage bearbeiten' : 'Neue Vorlage' }}
+          </h1>
+          @if (dirty()) {
+            <span class="text-xs text-stone-500">Nicht gespeicherte Änderungen</span>
+          }
+        </div>
+        <div class="flex items-center gap-2">
+          <a
+            routerLink="/etiketten"
+            class="rounded-md px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100"
+            >Abbrechen</a
+          >
+          <button
+            type="submit"
+            [disabled]="saving() || !dirty()"
+            class="rounded-md bg-green-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
+          >
+            Speichern
+          </button>
+        </div>
+      </div>
+    </div>
 
-  @if (loading()) {
-    <p class="mt-6 text-sm text-stone-500">Wird geladen ...</p>
-  } @else if (!ready()) {
-    <p role="alert" class="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
-      {{ error() }}
-    </p>
-  } @else {
+    @if (error()) {
+      <p
+        role="alert"
+        class="shrink-0 select-text border-b border-red-200 bg-red-50 px-6 py-2.5 text-sm text-red-800"
+      >
+        {{ error() }}
+      </p>
+    }
     @if (addedLinks().length) {
-      <p class="mt-4 rounded-md border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700">
+      <p
+        class="shrink-0 select-text border-b border-stone-200 bg-stone-50 px-6 py-2.5 text-sm text-stone-700"
+      >
         Weitere Arten haben inzwischen gleichnamige Spalten. Sie wurden ergänzt bei:
         {{ addedLinks().join(', ') }}. Zum Übernehmen bitte speichern.
       </p>
     }
 
-    <form
-      (submit)="save($event)"
-      novalidate
-      class="mt-6 gap-8 xl:grid xl:grid-cols-[minmax(0,1fr)_28rem] xl:items-start"
+    <!-- Split workspace: config left, preview right -->
+    <div
+      class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 xl:flex-row xl:overflow-hidden"
     >
-      <div class="space-y-6">
+      <!-- Left: configuration -->
+      <div
+        class="min-w-0 flex-1 space-y-6 [scrollbar-gutter:stable] xl:overflow-y-auto xl:overscroll-contain xl:pr-1"
+      >
         <!-- Base data -->
         <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
-          <h2 class="text-sm font-medium text-stone-700">Allgemein</h2>
+          <h2 class="text-base font-semibold text-stone-900">Allgemein</h2>
           <div>
             <label for="template-name" class="mb-1 block text-xs font-medium text-stone-600"
               >Name</label
@@ -84,7 +143,7 @@
 
         <!-- Scope -->
         <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
-          <h2 class="text-sm font-medium text-stone-700">Gilt für</h2>
+          <h2 class="text-base font-semibold text-stone-900">Gilt für</h2>
           <div class="flex flex-wrap gap-6 text-sm text-stone-800">
             <label class="flex cursor-pointer items-center gap-2">
               <input
@@ -111,7 +170,7 @@
           @if (!appliesToAll()) {
             <ul
               aria-label="Arten der Vorlage"
-              class="grid max-h-52 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-1 overflow-y-auto rounded-md border border-stone-200 p-3 text-sm"
+              class="grid max-h-52 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-1 overflow-y-auto overscroll-contain rounded-md border border-stone-200 p-3 text-sm"
             >
               @for (t of types(); track t.id) {
                 <li>
@@ -139,7 +198,7 @@
               </summary>
               <ul
                 aria-label="Standard für"
-                class="mt-2 grid max-h-52 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 overflow-y-auto rounded-md border border-stone-200 p-3"
+                class="mt-2 grid max-h-52 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 overflow-y-auto overscroll-contain rounded-md border border-stone-200 p-3"
               >
                 @for (row of defaultRows(); track row.type.id) {
                   <li>
@@ -168,7 +227,7 @@
 
         <!-- Cover image -->
         <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
-          <h2 class="text-sm font-medium text-stone-700">Cover-Bild</h2>
+          <h2 class="text-base font-semibold text-stone-900">Cover-Bild</h2>
           <div class="flex flex-wrap gap-4">
             <div class="w-60">
               <label for="image-position" class="mb-1 block text-xs font-medium text-stone-600"
@@ -271,7 +330,7 @@
         <!-- Field picker -->
         <section class="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-sm font-medium text-stone-700">Felder hinzufügen</h2>
+            <h2 class="text-base font-semibold text-stone-900">Felder hinzufügen</h2>
             <label class="flex cursor-pointer items-center gap-2 text-sm text-stone-700">
               <input
                 type="checkbox"
@@ -326,37 +385,79 @@
 
         <!-- Field list -->
         <section class="rounded-lg border border-stone-200 bg-white">
-          <h2 class="border-b border-stone-200 px-5 py-2.5 text-sm font-medium text-stone-700">
+          <h2 class="border-b border-stone-200 px-5 py-3 text-base font-semibold text-stone-900">
             Felder auf dem Etikett
-            <span class="ml-1 font-normal text-stone-400">{{ fields().length }}</span>
+            <span class="ml-1 text-sm font-normal text-stone-400">{{ fields().length }}</span>
           </h2>
-          <ul class="divide-y divide-stone-100" aria-label="Felder auf dem Etikett">
+          <ul #fieldList class="divide-y divide-stone-100" aria-label="Felder auf dem Etikett">
             @for (
               row of fieldRows();
               track row.field.key;
               let i = $index, first = $first, last = $last
             ) {
               @let f = row.field;
-              <li class="flex gap-3 px-5 py-3">
-                <div class="flex flex-col">
+              <li
+                class="group relative flex gap-3 px-5 py-3"
+                [class.opacity-50]="drag.draggingIndex() === i"
+                [class.bg-green-50/50]="drag.draggingIndex() === i"
+              >
+                @if (drag.showLineBefore(i)) {
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-green-700"
+                  ></div>
+                }
+                @if (drag.showLineAfter(i, fieldRows().length)) {
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0.5 bg-green-700"
+                  ></div>
+                }
+                <div class="flex shrink-0 items-center gap-0.5 self-start pt-0.5">
                   <button
                     type="button"
-                    (click)="move(i, -1)"
-                    [disabled]="first"
-                    [attr.aria-label]="'„' + row.name + '“ nach oben'"
-                    class="rounded px-1 text-xs leading-4 text-stone-500 hover:bg-stone-100 disabled:text-stone-200 disabled:hover:bg-transparent"
+                    (pointerdown)="startDrag($event, i, fieldList)"
+                    (keydown)="onHandleKeydown($event, i)"
+                    [attr.aria-label]="'„' + row.name + '“ ziehen zum Sortieren'"
+                    title="Zum Sortieren ziehen (oder Pfeiltasten)"
+                    class="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 active:cursor-grabbing"
                   >
-                    &uarr;
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 12 16"
+                      fill="currentColor"
+                      class="h-3.5 w-3"
+                    >
+                      <circle cx="3.5" cy="3" r="1.25" />
+                      <circle cx="8.5" cy="3" r="1.25" />
+                      <circle cx="3.5" cy="8" r="1.25" />
+                      <circle cx="8.5" cy="8" r="1.25" />
+                      <circle cx="3.5" cy="13" r="1.25" />
+                      <circle cx="8.5" cy="13" r="1.25" />
+                    </svg>
                   </button>
-                  <button
-                    type="button"
-                    (click)="move(i, 1)"
-                    [disabled]="last"
-                    [attr.aria-label]="'„' + row.name + '“ nach unten'"
-                    class="rounded px-1 text-xs leading-4 text-stone-500 hover:bg-stone-100 disabled:text-stone-200 disabled:hover:bg-transparent"
+                  <div
+                    class="flex flex-col opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                   >
-                    &darr;
-                  </button>
+                    <button
+                      type="button"
+                      (click)="move(i, -1)"
+                      [disabled]="first"
+                      [attr.aria-label]="'„' + row.name + '“ nach oben'"
+                      class="rounded px-1 text-xs leading-3.5 text-stone-500 hover:bg-stone-100 disabled:text-stone-200 disabled:hover:bg-transparent"
+                    >
+                      &uarr;
+                    </button>
+                    <button
+                      type="button"
+                      (click)="move(i, 1)"
+                      [disabled]="last"
+                      [attr.aria-label]="'„' + row.name + '“ nach unten'"
+                      class="rounded px-1 text-xs leading-3.5 text-stone-500 hover:bg-stone-100 disabled:text-stone-200 disabled:hover:bg-transparent"
+                    >
+                      &darr;
+                    </button>
+                  </div>
                 </div>
 
                 <div class="min-w-0 flex-1 space-y-2">
@@ -490,34 +591,13 @@
         </section>
       </div>
 
-      <!-- Preview and save -->
-      <aside class="mt-6 space-y-5 xl:sticky xl:top-20 xl:mt-0">
-        @if (error()) {
-          <p role="alert" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
-            {{ error() }}
-          </p>
-        }
-        <div class="flex items-center gap-2">
-          <button
-            type="submit"
-            [disabled]="saving()"
-            class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300"
-          >
-            Speichern
-          </button>
-          <a
-            routerLink="/etiketten"
-            class="rounded-md px-3 py-2 text-sm text-stone-600 hover:bg-stone-100"
-            >Abbrechen</a
-          >
-          @if (dirty()) {
-            <span class="text-xs text-stone-500">Nicht gespeicherte Änderungen</span>
-          }
-        </div>
-
+      <!-- Right: framed preview pane -->
+      <aside
+        class="shrink-0 space-y-5 rounded-lg border border-stone-200 bg-stone-100/70 p-4 xl:w-[30rem] xl:overflow-y-auto xl:overscroll-contain"
+      >
         @if (format(); as fmt) {
           <section class="space-y-3 rounded-lg border border-stone-200 bg-white p-4">
-            <h2 class="text-sm font-medium text-stone-700">Vorschau</h2>
+            <h2 class="text-base font-semibold text-stone-900">Vorschau</h2>
             @if (sampleItems().length) {
               <app-combobox
                 class="block"
@@ -566,7 +646,7 @@
           </section>
 
           <section class="rounded-lg border border-stone-200 bg-white p-4">
-            <h2 class="mb-3 text-sm font-medium text-stone-700">Ganzer Bogen (A4)</h2>
+            <h2 class="mb-3 text-base font-semibold text-stone-900">Ganzer Bogen (A4)</h2>
             <app-label-sheets
               [grid]="fmt"
               [pages]="sheet()"
@@ -577,15 +657,15 @@
           </section>
         }
       </aside>
-    </form>
-  }
+    </div>
+  </form>
+}
 
-  <app-confirm-dialog
-    #leaveDialog
-    title="Änderungen verwerfen?"
-    message="Die Vorlage hat Änderungen, die noch nicht gespeichert sind."
-    confirmLabel="Verwerfen"
-    (confirmed)="leave(true)"
-    (closed)="leave(false)"
-  />
-</div>
+<app-confirm-dialog
+  #leaveDialog
+  title="Änderungen verwerfen?"
+  message="Die Vorlage hat Änderungen, die noch nicht gespeichert sind."
+  confirmLabel="Verwerfen"
+  (confirmed)="leave(true)"
+  (closed)="leave(false)"
+/>

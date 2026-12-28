@@ -2,7 +2,9 @@ import { Component, OnInit, computed, inject, signal, viewChild } from '@angular
 import { RouterLink } from '@angular/router';
 import { SchemaService } from '../../schema/schema.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog/confirm-dialog';
+import { delayedLoading } from '../../shared/delayed-loading';
 import { errorMessage } from '../../shared/errors';
+import { ToastService } from '../../shared/toast/toast.service';
 import { typesInScope } from '../label-fields';
 import { LabelService, Template } from '../label.service';
 
@@ -11,12 +13,17 @@ import { LabelService, Template } from '../label.service';
   selector: 'app-template-list',
   imports: [RouterLink, ConfirmDialog],
   templateUrl: './template-list.html',
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col overflow-hidden',
+  },
 })
 export class TemplateList implements OnInit {
   private readonly labels = inject(LabelService);
   private readonly schema = inject(SchemaService);
+  private readonly toast = inject(ToastService);
 
   protected readonly loading = signal(true);
+  protected readonly showLoading = delayedLoading(this.loading);
   protected readonly error = signal('');
 
   /** Templates with the texts shown in the list. */
@@ -52,6 +59,7 @@ export class TemplateList implements OnInit {
   protected duplicate(t: Template): Promise<void> {
     return this.run(async () => {
       await this.labels.duplicateTemplate(t.id);
+      this.toast.show(`Vorlage „${t.name}“ dupliziert`);
     });
   }
 
@@ -62,7 +70,12 @@ export class TemplateList implements OnInit {
 
   protected async delete(): Promise<void> {
     const t = this.toDelete();
-    if (t) await this.run(() => this.labels.deleteTemplate(t.id));
+    if (t) {
+      await this.run(async () => {
+        await this.labels.deleteTemplate(t.id);
+        this.toast.show(`Vorlage „${t.name}“ gelöscht`);
+      });
+    }
   }
 
   /** Runs an action and shows its error instead of failing silently. */

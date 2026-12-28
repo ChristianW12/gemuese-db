@@ -14,7 +14,7 @@ Die Anwendung nutzt eine feste Fenster-Shell (`h-screen overflow-hidden flex fle
 
 Im Dokument selbst ist kein Scrollen aktiv (`html, body { overflow: hidden; overscroll-behavior: none }`). Textmarkierung ist auf UI-Chrom deaktiviert (`select-none`) und in Eingabefeldern sowie Inhaltsbereichen der Detailansicht/Fehlermeldungen aktiviert. `desktop-behavior.ts` unterdrückt typische Browser-Aktionen (`F5`, `Ctrl+R`, `Ctrl+F`, `Ctrl+P`, `Ctrl+S`, Zoom, `Ctrl+Mausrad`, Mittelklick-Autoscroll, `Ctrl/Shift+Klick` auf Links, Drag-Ghost auf `<a>`/`<img>` und Mausrad-Änderungen bei fokussierten `type="number"`-Feldern).
 
-Tastaturkürzel: `Ctrl+N` öffnet „Neuer Eintrag“, `Ctrl+F`/`Ctrl+K` fokussiert die Suche auf „Alle Einträge“ und „Etiketten drucken“, `Escape` leert/verlässt die Suche, `Ctrl+S` speichert in Formularen (Eintrag, Bogenformat, Vorlage), `Ctrl+P` druckt auf der Druckseite und `←`/`→` blättert Bilder in der Detailansicht.
+Tastaturkürzel: `Ctrl+N` öffnet „Neuer Eintrag“, `Ctrl+F`/`Ctrl+K` fokussiert die Suche auf „Alle Einträge“ und „Etiketten drucken“, `Escape` leert/verlässt die Suche, `Ctrl+S` speichert in Formularen (Eintrag, Bogenformat, Vorlage) samt der gerade getippten Eingabe (`leaveField`), `Ctrl+P` druckt auf der Druckseite, ebenfalls samt der gerade getippten Eingabe, und `←`/`→` blättert Bilder in der Detailansicht.
 
 In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts der optionale Update-Bereich sowie **Neuer Eintrag**. Unten rechts blendet `<app-toast-container />` (über `ToastService`) nach dem Speichern, Anlegen, Umbenennen oder Löschen kurze Rückmeldungen ein, die auch einen Seitenwechsel überleben. „Speichern“-Buttons in Formularen bleiben ausgegraut, bis tatsächlich Änderungen vorliegen.
 
@@ -40,7 +40,7 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 - Oben über die volle Breite eine fixierte Toolbar mit Überschrift/Trefferzahl („Alle Einträge 1.116“), Filter-Chips, Verfügbarkeits-Slider, Suchfeld (mit eigenem `×`-Button) und (nur unterhalb `lg`) dem Button „Filter“. Sie scrollt nicht mit.
 - Darunter ab `lg` zwei unabhängig scrollende Panes: links die angedockte Filter-Seitenleiste (`w-64`, `overscroll-contain`), rechts das Kartenraster (`scrollbar-gutter: stable`). Die Scrollposition bleibt in `EntryListState` erhalten und wird bei Such-/Filteränderungen auf 0 gesetzt.
 - Unterhalb `lg` öffnet der Button „Filter“ die Seitenleiste als Overlay über dem Raster.
-- Ein Rechtsklick auf eine Eintragskarte öffnet das Kontextmenü (`PopupMenu`) mit „Öffnen“, „Bearbeiten“ und „Etikett drucken“.
+- Ein Rechtsklick auf eine Eintragskarte öffnet das Kontextmenü (`PopupMenu`) mit „Öffnen“, „Bearbeiten“ und „Etikett drucken“. Es liegt immer vollständig im Fenster und schließt per `Escape`, beim Scrollen sowie bei Klick oder Rechtsklick daneben.
 - Das Kartenraster nutzt `grid-cols-[repeat(auto-fill,minmax(200px,1fr))]` und zeigt so viele Spalten, wie in die verfügbare Breite passen (im Vollbild 6 bis 10).
 
 ### Funktionsweise & interne Logik
@@ -99,7 +99,7 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 | **Combobox „Obst-/Gemüse-Art“** | Pflichtfeld. Durchsucht alle Arten. „… neu anlegen“ ruft `createType(name)` → `SchemaService.createType(...)` auf und wählt die neue Art direkt aus. Wird ohne Art gespeichert, erscheint „Bitte eine Art wählen.“ |
 | **Checkbox „Verfügbar“** | Unter der Art. Neue Einträge starten als verfügbar. Der Wert gehört zum `Input` (`available`). |
 | **Abschnitt „Eigenschaften (‹Art›)“** | Erscheint, sobald eine Art gewählt ist, mit einem Feld je Spalte. Hat die Art noch keine Spalten, steht dort ein Link auf „Arten & Schema“, der direkt diese Art öffnet (`#/schema?art=<id>`), mit dem Hinweis, dass ungespeicherte Eingaben dabei verloren gehen. |
-| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. Zusätzlich erscheinen die Werte gleichnamiger Auswahl-Spalten anderer Arten (`selectItems`). Wird so ein Wert gewählt, legt `chooseOption` ihn in dieser Spalte an. |
+| ↳ **Auswahl-Spalte** | Combobox über die Auswahlwerte der Spalte. „… neu anlegen“ ruft `createOption(attributeId, name)` → `SchemaService.createOption(...)` auf und wählt den neuen Wert aus. Zusätzlich erscheinen die Werte gleichnamiger Auswahl-Spalten anderer Arten (`selectItems`). Wird so ein Wert gewählt, legt `chooseOption` ihn in dieser Spalte an. **Speichern** wartet, bis neue Werte angelegt sind, und bricht ab, wenn das scheitert. |
 | ↳ **Ja/Nein-Spalte** | Auswahlfeld mit drei Zuständen „–“, „Ja“, „Nein“, damit „Nein“ von „nicht ausgefüllt“ unterscheidbar bleibt. |
 | ↳ **Monate-Spalte** | Zwölf Kästchen von Jan bis Dez (`MonthPicker`), beliebig viele wählbar. Darunter steht die Auswahl als Text, z. B. `Februar–April`, `November–Januar` oder `März–April, September`. |
 | ↳ **Text-, Zahl-, Datum-Spalte** | Text: Eingabefeld (max. 1000 Zeichen). Datum: `type="date"`. Zahl: bewusst ein Textfeld mit `inputmode="decimal"` statt `type="number"`, weil der Browser ungültige Eingaben bei `type="number"` als leer meldet und sie dann still verloren gingen. So erreicht jede Eingabe das Backend, das `12,5` und `12.5` annimmt und Ungültiges mit „„…“ muss eine Zahl sein“ ablehnt. Gespeicherte Zahlen zeigt das Formular mit Komma an. Text- und Zahl-Felder schlagen beim Tippen Werte vor, die in gleichnamigen Spalten desselben Feldtyps schon gespeichert sind (alle Arten). Freie Eingaben bleiben möglich. |
@@ -144,7 +144,7 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 - **Zweck:** Generator für das dynamische Schema. Hier wird festgelegt, welche Obst-/Gemüse-Arten es gibt und welche Spalten (Attribute) die Einträge jeder Art haben.
 
 ### Layout
-- Fixierte Kopfzeile oben; darunter ab `lg` zwei getrennt scrollende Panes: links die angedockte Artenliste (`w-72`, Neuanlage fixiert unten), rechts der Editor der gewählten Art. Ohne Auswahl ist die erste Art gewählt. Mit dem Query-Parameter `?art=<id>` (z. B. vom Formular aus) öffnet die Seite direkt diese Art.
+- Fixierte Kopfzeile oben; darunter ab `lg` zwei getrennt scrollende Panes: links die angedockte Artenliste (`w-72`, Neuanlage fixiert unten), rechts der Editor der gewählten Art. Unterhalb `lg` stehen beide untereinander und scrollen gemeinsam. Ohne Auswahl ist die erste Art gewählt. Mit dem Query-Parameter `?art=<id>` (z. B. vom Formular aus) öffnet die Seite direkt diese Art.
 - Inline-Umbenennen-Felder erhalten automatisch Fokus und Textmarkierung.
 - Alle Fehler aus dem Backend (z. B. Dubletten, Wert noch in Verwendung) erscheinen in einer roten Leiste direkt unter der Kopfzeile.
 
@@ -160,7 +160,7 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 | **Button „Umbenennen“** (Kopf) | Schaltet den Namen in ein Inline-Formular um. **Speichern** / `Enter` ruft `renameType` auf, **Abbrechen** / `Escape` verwirft. |
 | **Button „Art löschen“** | Nur aktiv, wenn die Art keine Einträge hat. Sonst ausgegraut, mit Hinweis „„…“ wird noch von N Einträgen verwendet und kann daher nicht gelöscht werden.“ Ohne Einträge folgt eine Rückfrage, danach `deleteType` (die Spalten der Art werden mitgelöscht). |
 | **Spaltenliste** | Jede Spalte zeigt Name, Feldtyp (z. B. „Auswahl“) und wie oft sie ausgefüllt ist („bei 480 von 612 Einträgen ausgefüllt“). |
-| **Drag-Griff & ↑ / ↓** | Verschieben die Spalte per Drag-and-Drop (6-Punkte-Griff, auch per Pfeiltasten bei Fokus) oder über die bei Hover/Fokus eingeblendeten Pfeile ↑ / ↓ (`reorderAttributes` mit der neuen Reihenfolge aller Spalten). Die Reihenfolge gilt im Formular, in der Detailansicht und in der Filter-Seitenleiste. |
+| **Drag-Griff & ↑ / ↓** | Verschieben die Spalte per Drag-and-Drop (6-Punkte-Griff, auch per Pfeiltasten bei Fokus) oder über die bei Hover/Fokus eingeblendeten Pfeile ↑ / ↓ (`reorderAttributes` mit der neuen Reihenfolge aller Spalten). Griff oder Pfeil behalten den Fokus. Weitere Verschiebungen werden ignoriert, solange eine gespeichert wird, eine Meldung erscheint nicht. Die Reihenfolge gilt im Formular, in der Detailansicht und in der Filter-Seitenleiste. |
 | **Button „Auswahlwerte (N)“** | Nur bei Auswahl-Spalten. Klappt die Liste der Auswahlwerte auf oder zu. |
 | **Button „Umbenennen“** (Spalte) | Inline-Umbenennen wie bei der Art (`renameAttribute`). Der Feldtyp lässt sich nicht nachträglich ändern. |
 | **Button „Löschen“** (Spalte) | Öffnet die Rückfrage mit einem Text je nach Füllstand (`attributeDeleteText`): bei ausgefüllten Werten „Diese Spalte ist bei 480 von 612 „Tomate“-Einträgen ausgefüllt. Beim Löschen gehen diese gespeicherten Werte unwiderruflich verloren.“, bei leerer Spalte nur „Die Spalte wird aus „Tomate“ entfernt.“ Nach Bestätigung `deleteAttribute`. |
@@ -188,7 +188,7 @@ Liste aller Vorlagen mit Geltungsbereich („Alle Arten“, Namen der Arten oder
 
 ### Seite „Bogenformate“ (`SheetFormatPage`, `#/etiketten/formate`)
 
-Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder, Abstände, Schnittlinien), rechts die A4-Vorschau. **„Hoch-/Querformat tauschen“** vertauscht Breite und Höhe. Unter dem Formular steht das berechnete Raster (z. B. `3 x 6 = 18 Etiketten pro Seite`). Neue Formate starten mit 60 x 40 mm, 10 mm Rand rundum und Schnittlinien. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange kein Etikett auf A4 passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt.
+Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder, Abstände, Schnittlinien), rechts die A4-Vorschau. **„Hoch-/Querformat tauschen“** vertauscht Breite und Höhe. Unter dem Formular steht das berechnete Raster (z. B. `3 x 6 = 18 Etiketten pro Seite`). Neue Formate starten mit 60 x 40 mm, 10 mm Rand rundum und Schnittlinien. Maße sind Textfelder und nehmen Komma und Punkt an. `gridError` prüft bei jeder Eingabe dieselben Regeln wie das Backend und sperrt **Speichern**, solange kein Etikett auf A4 passt. Nutzen Vorlagen das Format, steht deren Zahl im Formular und **Löschen** ist gesperrt. Bei ungespeicherten Änderungen öffnet `canLeave()` die Rückfrage „Änderungen verwerfen?“, bevor man ein anderes Format wählt, ein neues beginnt oder die Seite verlässt.
 
 ### Builder (`TemplateBuilder`, `#/etiketten/neu` und `#/etiketten/:id`)
 

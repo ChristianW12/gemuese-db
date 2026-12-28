@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   OnInit,
@@ -67,6 +68,7 @@ export class EntryList implements OnInit {
   private readonly schema = inject(SchemaService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   /** Search, filters and scroll position survive leaving the page, see EntryListState. */
   private readonly state = inject(EntryListState);
 
@@ -178,7 +180,8 @@ export class EntryList implements OnInit {
     }
 
     const savedScroll = this.state.scrollTop();
-    if (savedScroll > 0) {
+    // The page may have been left while the list was loading.
+    if (savedScroll > 0 && !this.destroyRef.destroyed) {
       afterNextRender(
         () => {
           const pane = this.cardsPane()?.nativeElement;

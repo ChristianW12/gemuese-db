@@ -274,6 +274,12 @@ func cleanValue(a schema.Attribute, v ValueInput) (clean ValueInput, filled bool
 	return clean, true, nil
 }
 
+// CleanValue validates and normalizes one attribute value against its attribute.
+// It is exported so the CSV importer can validate values without a full entry.
+func CleanValue(a schema.Attribute, v ValueInput) (ValueInput, bool, error) {
+	return cleanValue(a, v)
+}
+
 // cleanMonths turns a list of month numbers into its stored form: sorted and
 // without duplicates, e.g. "4,2,3" into "2,3,4". ok is false for anything else.
 func cleanMonths(value string) (months string, ok bool) {

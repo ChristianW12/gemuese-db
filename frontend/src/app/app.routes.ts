@@ -44,6 +44,11 @@ export const routes: Routes = [
     loadComponent: () => import('./schema/schema-page/schema-page').then((m) => m.SchemaPage),
   },
   {
+    path: 'import',
+    title: 'Import',
+    loadComponent: () => import('./import/import-page/import-page').then((m) => m.ImportPage),
+  },
+  {
     path: 'etiketten',
     title: 'Etiketten',
     loadComponent: () => import('./label/template-list/template-list').then((m) => m.TemplateList),

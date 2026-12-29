@@ -1,6 +1,6 @@
 # Backend: Fachpakete und Services
 
-Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image`, `label` und `update`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
+Dieses Dokument beschreibt die fachlichen Go-Pakete `schema`, `entry`, `image`, `label`, `importer` und `update`, ihre Service-Methoden (die Wails als Frontend-Bindings bereitstellt) und ihr Zusammenspiel. Das zugrunde liegende Datenbankschema steht in [../datenmodell.md](../datenmodell.md).
 
 ---
 
@@ -115,6 +115,43 @@ Verwaltet, wie Etiketten aussehen: Bogenformate (`sheet_formats`) und Vorlagen (
 | `DuplicateTemplate(ctx, id)` | Seite „Etiketten“ | Kopie als „… (Kopie)“ bzw. „… (Kopie 2)“, ohne Standard-Zuordnung. |
 | `DeleteTemplate(ctx, id)` | Seite „Etiketten“ | Löscht die Vorlage. Arten mit dieser Standardvorlage haben danach keine mehr. |
 | `SetDefaultTemplate(ctx, plantTypeID, templateID)` | Builder | Setzt oder leert (`nil`) die Standardvorlage einer Art. Die Vorlage muss für die Art gelten. |
+
+---
+
+## `importer` – Import aus Excel und CSV
+
+Legt Einträge aus einer `.xlsx`- oder `.csv`-Datei an oder ergänzt sie. Das Paket hängt von `database`, `schema` und `entry` ab und liest beide Formate nur mit der Standardbibliothek.
+
+### Aufbau der Datei
+
+| Spalte | Überschrift | Regel |
+|---|---|---|
+| 1 | `Art` | Fest. Jede Zeile braucht einen Wert, eine unbekannte Art wird angelegt. |
+| 2 | `Name` | Fest. Jede Zeile braucht einen Wert. |
+| 3 | `Nummer` | Fest. Der Wert darf leer sein, wie im Formular. |
+| 4 | `Beschreibung` | Fest. Der Wert darf leer sein. |
+| ab 5 | frei | Eine Eigenschaft der Art je Spalte, die Überschrift ist ihr Name. |
+
+- Stimmen die ersten vier Überschriften oder ihre Reihenfolge nicht, wird die Datei abgelehnt (Groß-/Kleinschreibung ist egal).
+- Eine Spalte ab der fünften namens `Verfügbar` schlägt das Frontend für das gleichnamige feste Feld vor. Sie wirkt nur bei neuen Einträgen.
+- Leere Zeilen werden ignoriert. Eine Spalte mit Werten, aber ohne Überschrift, ist ein Fehler.
+- **CSV:** Trennzeichen `;`, `,` oder Tabulator. UTF-8 und Windows-1252 (Standard von Excel unter Windows) werden erkannt.
+- **Excel:** Gelesen wird das erste Tabellenblatt. Datumszellen werden zu `TT.MM.JJJJ`, Wahrheitswerte zu `wahr`/`falsch`. Monate wie `2,3` brauchen eine als Text formatierte Zelle, sonst macht Excel daraus eine Zahl.
+
+### Regeln
+
+- **Zuordnung:** Der Name entscheidet. Bei mehreren gleichnamigen Einträgen muss die Nummer genau einen davon treffen, sonst wird die Zeile übersprungen.
+- **Bestehende Einträge:** Ausgefüllte Zellen überschreiben Nummer, Beschreibung und Eigenschaften, leere Zellen ändern nichts. Die Art muss übereinstimmen.
+- **Eigenschaften:** Gibt es die Spalte bei der Art schon, gilt ihr Feldtyp. Sonst wird sie als Text, Zahl, Datum oder Ja/Nein angelegt, in der Reihenfolge der Datei. Neue Auswahlwerte entstehen nie automatisch.
+
+### Exportierte Service-Methoden (`importer.Service`)
+
+| Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
+|---|---|---|
+| `SaveTemplate(ctx, path, format, typeID)` | `ImportService.saveTemplate()` | Schreibt eine leere Vorlage (`xlsx` oder `csv`). Mit einer Art bekommt sie ab Spalte 5 deren Eigenschaften, mit `0` nur die festen Spalten. Eine fehlende Dateiendung wird ergänzt. In der Excel-Vorlage sind die festen Spalten sowie Text-, Auswahl- und Monatsspalten als Text formatiert, damit führende Nullen und Monate wie `2,3` erhalten bleiben. |
+| `Analyze(ctx, path)` | `ImportService.analyze()` | Prüft den Aufbau und liefert die Spalten ab der fünften mit erkanntem Feldtyp. |
+| `Preview(ctx, path, mapping)` | `ImportService.preview()` | Trockenlauf mit derselben Logik wie `Apply`. |
+| `Apply(ctx, path, mapping)` | `ImportService.apply()` | Legt eine Sicherung an und importiert alles in **einer Transaktion**. |
 
 ---
 

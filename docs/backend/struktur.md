@@ -38,6 +38,15 @@ gemuese-db/
     │   ├── repository.go
     │   ├── repository_test.go
     │   └── service.go
+    ├── importer/            # Import aus Excel- und CSV-Dateien, Importvorlage
+    │   ├── model.go
+    │   ├── table.go         # Datei lesen, festes Spaltenschema prüfen, CSV
+    │   ├── xlsx.go          # Excel-Dateien lesen
+    │   ├── template.go      # Leere Vorlage erzeugen
+    │   ├── detect.go        # Feldtypen erkennen, Werte umwandeln
+    │   ├── service.go
+    │   ├── table_test.go
+    │   └── service_test.go
     ├── label/               # Etikettenvorlagen und Bogenformate
     │   ├── model.go
     │   ├── repository.go

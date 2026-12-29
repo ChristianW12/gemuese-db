@@ -14,6 +14,7 @@ import (
 	"gemuese-db/internal/database"
 	"gemuese-db/internal/entry"
 	"gemuese-db/internal/image"
+	"gemuese-db/internal/importer"
 	"gemuese-db/internal/label"
 	"gemuese-db/internal/paths"
 	"gemuese-db/internal/schema"
@@ -67,9 +68,11 @@ func main() {
 	schemaRepo := schema.NewRepository(db)
 	schemaService := schema.NewService(db, schemaRepo)
 	imageService := image.NewService(imageRepo, imageStorage)
-	entryService := entry.NewService(db, entry.NewRepository(db), schemaRepo, imageRepo, imageStorage)
+	entryRepo := entry.NewRepository(db)
+	entryService := entry.NewService(db, entryRepo, schemaRepo, imageRepo, imageStorage)
 	labelService := label.NewService(db, label.NewRepository(db), schemaRepo)
 	updateService := update.NewService(version)
+	importerService := importer.NewService(db, p.Database, schemaRepo, entryRepo)
 
 	// Remove the old program file an earlier update left next to this one.
 	// A failure here is not critical either.
@@ -94,6 +97,7 @@ func main() {
 			application.NewService(imageService),
 			application.NewService(labelService),
 			application.NewService(updateService),
+			application.NewService(importerService),
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),

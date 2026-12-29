@@ -130,6 +130,73 @@ ORDER BY a.sort_order, a.id`, id, e.PlantType.ID)
 	return e, rows.Err()
 }
 
+// IDsByName returns the IDs of all entries with the given name (case-insensitive).
+// Names are not unique, so several entries may match.
+func (r *Repository) IDsByName(ctx context.Context, name string) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id FROM entries WHERE name = ? COLLATE NOCASE ORDER BY id", name)
+	if err != nil {
+		return nil, fmt.Errorf("find entries by name: %w", err)
+	}
+	defer rows.Close()
+
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// IDsByNumber returns the IDs of all entries with the given number (case-insensitive).
+func (r *Repository) IDsByNumber(ctx context.Context, number string) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id FROM entries WHERE number = ? COLLATE NOCASE ORDER BY id", number)
+	if err != nil {
+		return nil, fmt.Errorf("find entries by number: %w", err)
+	}
+	defer rows.Close()
+
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// Basics are the fields the importer compares before it changes an entry.
+type Basics struct {
+	PlantTypeID int64
+	Number      string
+	Description string
+}
+
+// Basics returns the type, number and description of an entry or ErrNotFound.
+func (r *Repository) Basics(ctx context.Context, id int64) (Basics, error) {
+	var b Basics
+	err := r.db.QueryRowContext(ctx, "SELECT plant_type_id, number, description FROM entries WHERE id = ?", id).
+		Scan(&b.PlantTypeID, &b.Number, &b.Description)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Basics{}, ErrNotFound
+	}
+	return b, err
+}
+
+// UpdateTexts changes only the number and the description of an entry.
+func (r *Repository) UpdateTexts(ctx context.Context, id int64, number, description, ts string) error {
+	_, err := r.db.ExecContext(ctx,
+		"UPDATE entries SET number = ?, description = ?, updated_at = ? WHERE id = ?", number, description, ts, id)
+	if err != nil {
+		return fmt.Errorf("update entry texts: %w", err)
+	}
+	return nil
+}
+
 // Insert creates a new entry and returns its ID.
 func (r *Repository) Insert(ctx context.Context, in Input, ts string) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
@@ -168,6 +235,23 @@ INSERT INTO entry_attribute_values (entry_id, attribute_id, value, option_id) VA
 			entryID, v.AttributeID, v.Value, v.OptionID)
 		if err != nil {
 			return fmt.Errorf("insert attribute value: %w", err)
+		}
+	}
+	return nil
+}
+
+// UpsertValues sets the given attribute values for an entry, leaving all other
+// values untouched. It is used by the CSV importer to merge values into existing
+// entries. values must be validated and contain only filled fields.
+func (r *Repository) UpsertValues(ctx context.Context, entryID int64, values []ValueInput) error {
+	for _, v := range values {
+		if _, err := r.db.ExecContext(ctx, `
+INSERT INTO entry_attribute_values (entry_id, attribute_id, value, option_id)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (entry_id, attribute_id)
+DO UPDATE SET value = excluded.value, option_id = excluded.option_id`,
+			entryID, v.AttributeID, v.Value, v.OptionID); err != nil {
+			return fmt.Errorf("upsert attribute value: %w", err)
 		}
 	}
 	return nil

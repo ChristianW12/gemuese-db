@@ -6,7 +6,7 @@ Dieses Dokument beschreibt den technischen Aufbau des Angular-Frontends, das Rou
 
 - **Framework:** Angular 22 mit Standalone Components (`@Component` ohne `NgModule`) und reaktiven **Signals** (`signal`, `computed`, `effect`, `input`, `output`, `model`).
 - **Styling:** Tailwind CSS 4. Ruhige `stone`-Grautöne für Flächen, Rahmen und Text; `green-700` ausschließlich für Primäraktionen und aktive Zustände; `red-700` für destruktive Bestätigungen und Fehlermeldungen.
-- **Backend-Zugriff:** Ausschließlich über fünf Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `LabelService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
+- **Backend-Zugriff:** Ausschließlich über sechs Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `ImportService`, `LabelService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
 
 ## Ordnerstruktur
 
@@ -46,6 +46,10 @@ frontend/
     │   ├── template-builder/         # Seite „Neue Vorlage“ & „Vorlage bearbeiten“
     │   ├── sheet-format-page/        # Seite „Bogenformate“
     │   └── label-print/              # Seite „Etiketten drucken“
+    ├── import/
+    │   ├── import.service.ts         # Angular-Service: Vorlage speichern, Datei wählen, importieren
+    │   ├── import-mapping.ts         # Reine Funktionen: Bedeutung der Spalten ab der fünften
+    │   └── import-page/              # Seite „Import“
     ├── update/
     │   └── update.service.ts         # Angular-Service: Update prüfen und installieren
     ├── image/
@@ -86,6 +90,7 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/eintraege/:id` | `EntryDetail` | Eintrag |
 | `#/eintraege/:id/bearbeiten` | `EntryForm` | Eintrag bearbeiten |
 | `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
+| `#/import` | `ImportPage` | Import |
 | `#/etiketten` | `TemplateList` | Etiketten |
 | `#/etiketten/formate` | `SheetFormatPage` | Bogenformate |
 | `#/etiketten/drucken` | `LabelPrint` (optional `?eintrag=<id>[,<id>…]&vorlage=<id>&anzahl=<n>&start=<n>`) | Etiketten drucken |

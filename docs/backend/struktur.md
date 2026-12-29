@@ -37,6 +37,7 @@ gemuese-db/
     │   ├── model.go
     │   ├── repository.go
     │   ├── repository_test.go
+    │   ├── rows_test.go     # Tests der Tabellenansicht
     │   └── service.go
     ├── importer/            # Import aus Excel- und CSV-Dateien, Importvorlage
     │   ├── model.go

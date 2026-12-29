@@ -46,6 +46,11 @@ func (s *Service) List(ctx context.Context) ([]Summary, error) {
 	return s.repo.List(ctx)
 }
 
+// ListByType returns all entries of one type with all their fields for the table view.
+func (s *Service) ListByType(ctx context.Context, typeID int64) ([]Row, error) {
+	return s.repo.ListByType(ctx, typeID)
+}
+
 // Get returns one entry including its images.
 func (s *Service) Get(ctx context.Context, id int64) (Entry, error) {
 	e, err := s.repo.Get(ctx, id)

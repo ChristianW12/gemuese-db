@@ -43,7 +43,6 @@ ORDER BY e.name COLLATE NOCASE, e.id`)
 	defer rows.Close()
 
 	list := []Summary{}
-	index := map[int64]int{}
 	for rows.Next() {
 		s := Summary{Attributes: []AttributeValue{}}
 		var cover sql.NullString
@@ -54,39 +53,87 @@ ORDER BY e.name COLLATE NOCASE, e.id`)
 		if cover.Valid {
 			s.CoverURL = image.URLFor(cover.String)
 		}
-		index[s.ID] = len(list)
 		list = append(list, s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	// All values in one query. The join on plant_type_id skips values that
-	// would belong to another type than the entry's current one.
-	valRows, err := r.db.QueryContext(ctx, `
+	values, err := r.filledValues(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Attributes = append(list[i].Attributes, values[list[i].ID]...)
+	}
+	return list, nil
+}
+
+// ListByType returns all entries of one type sorted by name, with their
+// description and filled attributes.
+func (r *Repository) ListByType(ctx context.Context, typeID int64) ([]Row, error) {
+	rows, err := r.db.QueryContext(ctx, `
+SELECT id, name, number, description, available
+FROM entries
+WHERE plant_type_id = ?
+ORDER BY name COLLATE NOCASE, id`, typeID)
+	if err != nil {
+		return nil, fmt.Errorf("list entries by type: %w", err)
+	}
+	defer rows.Close()
+
+	list := []Row{}
+	for rows.Next() {
+		row := Row{Attributes: []AttributeValue{}}
+		if err := rows.Scan(&row.ID, &row.Name, &row.Number, &row.Description, &row.Available); err != nil {
+			return nil, err
+		}
+		list = append(list, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	values, err := r.filledValues(ctx, typeID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Attributes = append(list[i].Attributes, values[list[i].ID]...)
+	}
+	return list, nil
+}
+
+// filledValues returns the filled attributes of many entries in one query, by
+// entry id and in sort order. typeID limits them to one type, 0 means all.
+func (r *Repository) filledValues(ctx context.Context, typeID int64) (map[int64][]AttributeValue, error) {
+	// The join on plant_type_id skips values that would belong to another type
+	// than the entry's current one.
+	rows, err := r.db.QueryContext(ctx, `
 SELECT v.entry_id, a.id, a.name, a.field_type, COALESCE(o.name, v.value), v.option_id
 FROM entry_attribute_values v
 JOIN entries e ON e.id = v.entry_id
 JOIN attribute_definitions a ON a.id = v.attribute_id AND a.plant_type_id = e.plant_type_id
 LEFT JOIN attribute_options o ON o.id = v.option_id
-ORDER BY v.entry_id, a.sort_order, a.id`)
+WHERE ?1 = 0 OR e.plant_type_id = ?1
+ORDER BY v.entry_id, a.sort_order, a.id`, typeID)
 	if err != nil {
 		return nil, fmt.Errorf("list attribute values: %w", err)
 	}
-	defer valRows.Close()
-	for valRows.Next() {
+	defer rows.Close()
+
+	values := map[int64][]AttributeValue{}
+	for rows.Next() {
 		var entryID int64
 		var v AttributeValue
 		var opt sql.NullInt64
-		if err := valRows.Scan(&entryID, &v.AttributeID, &v.Name, &v.FieldType, &v.Value, &opt); err != nil {
+		if err := rows.Scan(&entryID, &v.AttributeID, &v.Name, &v.FieldType, &v.Value, &opt); err != nil {
 			return nil, err
 		}
 		v.OptionID = nullInt(opt)
-		if i, ok := index[entryID]; ok {
-			list[i].Attributes = append(list[i].Attributes, v)
-		}
+		values[entryID] = append(values[entryID], v)
 	}
-	return list, valRows.Err()
+	return values, rows.Err()
 }
 
 // Get returns a single entry with all attributes of its type, without images

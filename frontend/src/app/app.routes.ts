@@ -39,6 +39,11 @@ export const routes: Routes = [
     loadComponent: () => import('./entry/entry-form/entry-form').then((m) => m.EntryForm),
   },
   {
+    path: 'tabelle',
+    title: 'Tabelle',
+    loadComponent: () => import('./entry/entry-table/entry-table').then((m) => m.EntryTable),
+  },
+  {
     path: 'schema',
     title: 'Arten & Schema',
     loadComponent: () => import('./schema/schema-page/schema-page').then((m) => m.SchemaPage),

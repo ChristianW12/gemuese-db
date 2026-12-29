@@ -23,6 +23,7 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 | **Gemüse-DB** (links) | Link (`routerLink="/eintraege"`) | Springt jederzeit zurück zur Startseite mit allen Einträgen. |
 | **Update herunterladen** | Button (links vor den Nav-Links) | Erscheint nur, wenn beim Start ein neueres Release gefunden wurde (`UpdateService.info().available`). Der Tooltip nennt die neue und die aktuelle Version. Ein Klick ruft `UpdateService.install()` auf: Der Button zeigt „Wird heruntergeladen ...“, danach „Update installiert. Es ist beim nächsten Start der App aktiv.“ Die laufende App wird nicht neu gestartet. Bei einem Fehler steht die Meldung (z. B. falsche Prüfsumme) rot daneben und der Button bleibt für einen neuen Versuch. Ohne Internet oder bei lokalen `dev`-Builds erscheint nichts. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
+| **Tabelle** | Nav-Link (`routerLink="/tabelle"`) | Öffnet die Tabellenansicht. |
 | **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
 | **Import** | Nav-Link (`routerLink="/import"`) | Öffnet den Import: Vorlage speichern (auf Wunsch mit den Eigenschaften einer vorhandenen Art), Datei wählen, Spalten prüfen, Vorschau, importieren. Dateiaufbau und Regeln: [backend/fachpakete.md](../backend/fachpakete.md). |
 | **Etiketten** | Nav-Link (`routerLink="/etiketten"`) | Öffnet die Etikettenvorlagen; auch auf den Unterseiten grün hervorgehoben. |
@@ -231,7 +232,25 @@ Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder
 
 ---
 
-## 7. Gemeinsame UI-Komponenten
+## 7. Tabelle
+
+### Seite „Tabelle“ (`EntryTable`, `#/tabelle`)
+
+- **Dateien:** `entry/entry-table/entry-table.ts`, `entry-table.html`, `entry-table-state.ts`
+- **Verbundene Services:** `EntryTableState`, `EntryService` (`listByType`), `SchemaService`
+
+Zeigt alle Einträge der gewählten Arten, eine Tabelle je Art in alphabetischer Reihenfolge. `EntryTableState` merkt sich die angezeigten und eingeklappten Arten bis zum Schließen der App, also auch über das Öffnen eines Eintrags hinweg. Die Einträge werden bei jedem Öffnen der Seite neu geladen. Jede Tabelle scrollt für sich (höchstens 70 % der Fensterhöhe), Kopfzeile und Namensspalte bleiben dabei stehen.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Arten auswählen** | Öffnet ein Fenster mit Fuzzy-Suche und einem Häkchen je Art, dazu „Alle anzeigen“ und „Alle ausblenden“. Die Tabellen erscheinen sofort. |
+| **Überschrift der Tabelle** | Klappt die Tabelle ein oder aus. |
+| **×** | Blendet die Tabelle aus. |
+| **Name in der Zeile** | Öffnet die Detailansicht des Eintrags. |
+
+---
+
+## 8. Gemeinsame UI-Komponenten
 
 ### `ImageDropZone` (`image/image-drop-zone/image-drop-zone.ts`)
 - **Verbundene Services:** `ImageService` (`onFilesDropped`, `pickFiles`)

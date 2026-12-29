@@ -26,6 +26,8 @@ frontend/
     │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Art → Eigenschaften, ODER/UND-Abgleich)
     │   │   ├── active-filter-chips/  # Komponente: aktive Filter als Chips, bei Überlauf schwebendes Fenster
     │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste mit beliebigen Abschnitten
+    │   ├── entry-table/              # Seite „Tabelle“ (eine einklappbare Tabelle je Art)
+    │   │   └── entry-table-state.ts  # Angezeigte und eingeklappte Arten (bleibt bis zum Schließen der App)
     │   ├── entry-detail/             # Seite „Detailansicht“
     │   └── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
     │       └── attribute-values.ts   # Umrechnung Formularfelder ↔ Attributwerte
@@ -89,6 +91,7 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/eintraege/neu` | `EntryForm` | Neuer Eintrag |
 | `#/eintraege/:id` | `EntryDetail` | Eintrag |
 | `#/eintraege/:id/bearbeiten` | `EntryForm` | Eintrag bearbeiten |
+| `#/tabelle` | `EntryTable` | Tabelle |
 | `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
 | `#/import` | `ImportPage` | Import |
 | `#/etiketten` | `TemplateList` | Etiketten |
@@ -108,6 +111,7 @@ Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eint
 ### 1. `EntryService` (`entry/entry.service.ts`)
 Verbindet die UI mit `gemuese-db/internal/entry.Service`:
 - `list()` → `EntryApi.List()`: Liefert `Summary[]` mit Art und ausgefüllten Attributwerten (wandelt `null` aus Go in `[]` um).
+- `listByType(typeId)` → `EntryApi.ListByType(typeId)`: Liefert alle Einträge einer Art mit allen Feldern für die Tabelle.
 - `get(id)` → `EntryApi.Get(id)`: Liefert einen `Entry` mit allen Spalten der Art (normalisiert `attributes` und `images` auf `[]`).
 - `create(input)` → `EntryApi.Create(input)`: Legt einen neuen Eintrag samt Attributwerten und Bildzuordnung an.
 - `update(id, input)` → `EntryApi.Update(id, input)`: Aktualisiert Eintrag, Art, Attributwerte, Bildzuordnung und Cover.

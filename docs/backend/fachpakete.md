@@ -79,6 +79,7 @@ Verwaltet die Haupteinträge (`entries`) mit ihren Attributwerten (`entry_attrib
 | Methode | Aufgerufen von (Frontend) | Ablauf & Logik |
 |---|---|---|
 | `List(ctx)` | `EntryService.list()` (`EntryList`) | Lädt alle Einträge als `Summary`-Liste mit Art, ausgefüllten Attributwerten, Cover-URL und Bildanzahl. Die Werte kommen in einer zweiten Abfrage für alle Einträge zugleich. |
+| `ListByType(ctx, typeID)` | `EntryService.listByType()` (`EntryTable`) | Alle Einträge einer Art als `Row`: alle Felder samt Beschreibung und ausgefüllten Attributwerten, ohne Bilder. |
 | `Get(ctx, id)` | `EntryService.get()` (`EntryDetail`, `EntryForm` im Edit-Modus) | Lädt einen vollständigen `Entry` mit allen Spalten der Art (`LEFT JOIN` auf die Werte) und allen Bildern (Cover zuerst). Existiert die ID nicht, kommt `Der Eintrag existiert nicht mehr`. |
 | `Create(ctx, in)` | `EntryService.create()` (`EntryForm`) | Prüft die Eingaben und speichert in **einer Transaktion** (`database.WithTx`) Eintrag, Attributwerte und die Zuordnung der `ImageIDs` inkl. Cover. |
 | `Update(ctx, id, in)` | `EntryService.update()` (`EntryForm`) | Aktualisiert in **einer Transaktion** Eintragsfelder und Art, ersetzt alle Attributwerte, verknüpft neue Bilder, aktualisiert das Cover und löscht die DB-Zeilen entfernter Bilder. Die Bilddateien werden erst **nach erfolgreichem Commit** gelöscht. |

@@ -132,6 +132,101 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Entry, error)
 	return s.Get(ctx, id)
 }
 
+// UpdateRows saves changed rows of the table view. All rows must be entries of
+// the given type. They are saved together: if one row is invalid, nothing changes.
+// Option names that a select attribute does not have yet are created with them.
+// Types and images of the entries are not touched.
+func (s *Service) UpdateRows(ctx context.Context, typeID int64, rows []RowInput) error {
+	attrs, err := s.typeAttributes(ctx, typeID)
+	if err != nil {
+		return err
+	}
+
+	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		repo := s.repo.WithTx(tx)
+		schemaRepo := s.schema.WithTx(tx)
+		ts := now()
+		for _, row := range rows {
+			in, err := clean(Input{
+				Name:        row.Name,
+				Number:      row.Number,
+				Description: row.Description,
+				PlantTypeID: typeID,
+				Available:   row.Available,
+			})
+			if err != nil {
+				return rowError(row, err)
+			}
+			values, err := resolveOptions(ctx, schemaRepo, attrs, row.Values)
+			if err != nil {
+				return rowError(row, err)
+			}
+			if in.Values, err = cleanValues(attrs, values); err != nil {
+				return rowError(row, err)
+			}
+
+			current, err := repo.Basics(ctx, row.ID)
+			if err != nil {
+				return rowError(row, friendlyError(err))
+			}
+			if current.PlantTypeID != typeID {
+				return rowError(row, errors.New("Der Eintrag gehört inzwischen zu einer anderen Art. Bitte die Seite neu laden."))
+			}
+			if err := repo.Update(ctx, row.ID, in, ts); err != nil {
+				return rowError(row, friendlyError(err))
+			}
+			if err := repo.ReplaceValues(ctx, row.ID, in.Values); err != nil {
+				return rowError(row, friendlyError(err))
+			}
+		}
+		return nil
+	})
+}
+
+// resolveOptions replaces option names in values by the ids of the options. A
+// name the attribute does not have yet is created and added to attrs, so later
+// rows with the same name use the same option.
+func resolveOptions(ctx context.Context, repo *schema.Repository, attrs map[int64]schema.Attribute, values []ValueInput) ([]ValueInput, error) {
+	out := slices.Clone(values)
+	for i, v := range out {
+		a, ok := attrs[v.AttributeID]
+		if !ok || a.FieldType != schema.FieldSelect || v.OptionID != nil || strings.TrimSpace(v.Value) == "" {
+			continue
+		}
+		name, err := schema.CleanName(v.Value)
+		if err != nil {
+			return nil, fmt.Errorf("„%s“: %w", a.Name, err)
+		}
+
+		// The exact spelling wins, because the database only ignores the case of
+		// ASCII letters and may contain both "Grün" and "GRÜN".
+		index := slices.IndexFunc(a.Options, func(o schema.Option) bool { return o.Name == name })
+		if index < 0 {
+			index = slices.IndexFunc(a.Options, func(o schema.Option) bool { return strings.EqualFold(o.Name, name) })
+		}
+		if index < 0 {
+			o, err := repo.CreateOption(ctx, a.ID, name)
+			if err != nil {
+				return nil, fmt.Errorf("„%s“ konnte bei „%s“ nicht angelegt werden: %w", name, a.Name, err)
+			}
+			index = len(a.Options)
+			a.Options = append(a.Options, o)
+			attrs[a.ID] = a
+		}
+		out[i].OptionID = &a.Options[index].ID
+	}
+	return out, nil
+}
+
+// rowError names the entry a message belongs to, so it can be found in the table.
+func rowError(row RowInput, err error) error {
+	name := strings.TrimSpace(row.Name)
+	if name == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", name, err)
+}
+
 // Delete removes an entry together with all its images.
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	var files []string
@@ -175,14 +270,16 @@ func (s *Service) prepare(ctx context.Context, in Input) (Input, error) {
 	if err != nil {
 		return in, err
 	}
-	in.Values, err = s.cleanValues(ctx, in.PlantTypeID, in.Values)
+	attrs, err := s.typeAttributes(ctx, in.PlantTypeID)
+	if err != nil {
+		return in, err
+	}
+	in.Values, err = cleanValues(attrs, in.Values)
 	return in, err
 }
 
-// cleanValues checks that the type exists and every value belongs to one of
-// its attributes and fits the attribute's field type. It returns only the
-// filled values in normalized form; empty fields are dropped.
-func (s *Service) cleanValues(ctx context.Context, typeID int64, values []ValueInput) ([]ValueInput, error) {
+// typeAttributes checks that the type exists and returns its attributes by id.
+func (s *Service) typeAttributes(ctx context.Context, typeID int64) (map[int64]schema.Attribute, error) {
 	if typeID == 0 {
 		return nil, errors.New("Bitte eine Obst-/Gemüse-Art wählen")
 	}
@@ -201,7 +298,13 @@ func (s *Service) cleanValues(ctx context.Context, typeID int64, values []ValueI
 	for _, a := range attrs {
 		byID[a.ID] = a
 	}
+	return byID, nil
+}
 
+// cleanValues checks that every value belongs to one of the attributes and fits
+// its field type. It returns only the filled values in normalized form; empty
+// fields are dropped.
+func cleanValues(byID map[int64]schema.Attribute, values []ValueInput) ([]ValueInput, error) {
 	out := []ValueInput{}
 	seen := map[int64]bool{}
 	for _, v := range values {

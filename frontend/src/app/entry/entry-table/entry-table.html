@@ -133,6 +133,14 @@
             </button>
           </h2>
           <div class="flex shrink-0 items-center gap-2 text-sm">
+            @if (table.rows?.length) {
+              <a
+                [routerLink]="['/tabelle', type.id, 'bearbeiten']"
+                [attr.aria-label]="type.name + ' bearbeiten'"
+                class="rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+                >Bearbeiten</a
+              >
+            }
             <button
               type="button"
               (click)="toggleType(type.id)"

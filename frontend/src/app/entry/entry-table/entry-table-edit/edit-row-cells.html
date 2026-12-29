@@ -1,0 +1,116 @@
+@let r = row();
+@let draft = r.draft;
+<!-- bg-inherit: the fixed column needs an opaque background, in the color of the row -->
+<td class="sticky left-0 z-10 min-w-56 border-b border-r border-stone-200 bg-inherit px-1 py-0.5">
+  <input
+    type="text"
+    maxlength="200"
+    aria-label="Name"
+    [attr.aria-invalid]="r.nameMissing()"
+    [value]="draft.name"
+    (input)="r.patch({ name: $any($event.target).value })"
+    [class]="fieldClass(r.nameMissing()) + ' font-medium'"
+  />
+</td>
+<td class="min-w-28 border-b border-stone-200 px-1 py-0.5">
+  <input
+    type="text"
+    maxlength="100"
+    [attr.aria-label]="'Nummer von ' + draft.name"
+    [value]="draft.number"
+    (input)="r.patch({ number: $any($event.target).value })"
+    [class]="fieldClass()"
+  />
+</td>
+@for (a of attributes(); track a.id) {
+  @let label = a.name + ' von ' + draft.name;
+  @let text = draft.text[a.id] ?? '';
+  <td class="min-w-36 border-b border-stone-200 px-1 py-0.5">
+    @switch (a.fieldType) {
+      @case (FieldType.FieldBoolean) {
+        <select
+          [attr.aria-label]="label"
+          (change)="r.setText(a.id, $any($event.target).value)"
+          [class]="fieldClass()"
+        >
+          <option value="" [selected]="text === ''">–</option>
+          <option value="1" [selected]="text === '1'">Ja</option>
+          <option value="0" [selected]="text === '0'">Nein</option>
+        </select>
+      }
+      @case (FieldType.FieldMonths) {
+        <button
+          type="button"
+          [attr.aria-label]="label"
+          aria-haspopup="dialog"
+          (click)="editMonths.emit(a)"
+          [class]="fieldClass() + ' whitespace-nowrap text-left'"
+        >
+          {{ formatMonths(text) || '–' }}
+        </button>
+      }
+      @case (FieldType.FieldDate) {
+        <!-- The browser offers the values of the datalist together with its calendar -->
+        @let listId = 'dates-' + r.id + '-' + a.id;
+        <input
+          type="date"
+          [attr.aria-label]="label"
+          [attr.list]="suggestions(a).length ? listId : null"
+          [value]="text"
+          (focus)="offer(a)"
+          (input)="r.setText(a.id, $any($event.target).value)"
+          [class]="fieldClass()"
+        />
+        @if (suggestions(a).length) {
+          <datalist [id]="listId">
+            @for (s of suggestions(a); track s.name) {
+              <option [value]="s.name"></option>
+            }
+          </datalist>
+        }
+      }
+      @default {
+        <!-- Select, text and number: any text is valid, existing values are offered -->
+        @let isNumber = a.fieldType === FieldType.FieldNumber;
+        @let isSelect = a.fieldType === FieldType.FieldSelect;
+        <app-suggest-input
+          [ariaLabel]="label"
+          [inputMode]="isNumber ? 'decimal' : null"
+          [maxLength]="isSelect ? 100 : isNumber ? 50 : 1000"
+          [invalid]="r.invalidNumbers().has(a.id)"
+          [announceNew]="isSelect"
+          [suggestions]="suggestions(a)"
+          [value]="text"
+          (focusin)="offer(a)"
+          (valueChange)="r.setText(a.id, $event)"
+          [cellClass]="fieldClass(r.invalidNumbers().has(a.id)) + ' pr-6'"
+        />
+      }
+    }
+  </td>
+}
+<td class="border-b border-stone-200 px-3 py-0.5 text-center">
+  <input
+    type="checkbox"
+    [attr.aria-label]="'Verfügbar: ' + draft.name"
+    [checked]="draft.available"
+    (change)="r.patch({ available: $any($event.target).checked })"
+    class="h-4 w-4 align-middle accent-green-700"
+  />
+</td>
+<td class="min-w-80 border-b border-stone-200 px-1 py-0.5">
+  <!-- A textarea keeps line breaks. It grows while it is being edited. Afterwards
+       the cursor moves to the start, because the browser scrolls to it when the
+       field shrinks and would hide the first line. -->
+  <textarea
+    #description
+    rows="1"
+    (blur)="description.setSelectionRange(0, 0)"
+    [attr.aria-label]="'Beschreibung von ' + draft.name"
+    [value]="draft.description"
+    (input)="r.patch({ description: $any($event.target).value })"
+    [class]="
+      fieldClass() + ' block h-7.5 resize-none overflow-hidden focus:h-28 focus:overflow-auto'
+    "
+  ></textarea>
+</td>

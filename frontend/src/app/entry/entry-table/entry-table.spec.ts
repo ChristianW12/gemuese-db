@@ -130,4 +130,11 @@ describe('EntryTable', () => {
     expect([...state.shown()]).toEqual([TOMATO]);
     expect(listByType).not.toHaveBeenCalledWith(99);
   });
+
+  it('links to the edit page of the type', async () => {
+    TestBed.inject(EntryTableState).setShown([TOMATO]);
+    const { el } = await render();
+    const link = el.querySelector('a[aria-label="Tomate bearbeiten"]')!;
+    expect(link.getAttribute('href')).toBe('/tabelle/1/bearbeiten');
+  });
 });

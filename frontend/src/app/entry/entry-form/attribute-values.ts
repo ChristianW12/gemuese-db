@@ -19,8 +19,8 @@ export function emptyFormValues(): FormValues {
   return { text: {}, options: {} };
 }
 
-/** Fills the form fields from a loaded entry. */
-export function valuesFromEntry(e: Entry): FormValues {
+/** Fills the form fields from a loaded entry or table row. */
+export function valuesFromEntry(e: Pick<Entry, 'attributes'>): FormValues {
   const values = emptyFormValues();
   for (const a of e.attributes ?? []) {
     const fieldType = String(a.fieldType);

@@ -59,4 +59,30 @@ describe('SuggestInput', () => {
     expect(picked).toEqual(['Farbe']);
     expect(options()).toEqual([]);
   });
+
+  it('shows everything in a table cell until something is typed', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { fixture, fire, press, type, options } = await render();
+    const list = () => (fixture.nativeElement as HTMLElement).querySelector('ul');
+    fixture.componentRef.setInput('cellClass', 'w-full');
+    fixture.componentRef.setInput('announceNew', true);
+    fixture.componentRef.setInput('value', 'Farbe');
+    await fire(new Event('focus'));
+    expect(options()).toEqual(['Farbe', 'Kochtyp']);
+    expect(list()?.classList).toContain('fixed');
+
+    await type('koch');
+    expect(options()).toEqual(['Kochtyp']);
+    expect(list()?.textContent).toContain('„koch“ wird neu angelegt');
+
+    // Other spelling of a known value: nothing new.
+    await type('KOCHTYP');
+    expect(list()?.textContent).not.toContain('neu angelegt');
+
+    // After closing, a click shows everything again.
+    await press('Escape');
+    expect(list()).toBeNull();
+    await fire(new Event('click'));
+    expect(options()).toEqual(['Farbe', 'Kochtyp']);
+  });
 });

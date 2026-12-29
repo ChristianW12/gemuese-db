@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import type { EntryForm } from './entry/entry-form/entry-form';
+import type { EntryTableEdit } from './entry/entry-table/entry-table-edit/entry-table-edit';
 import type { SheetFormatPage } from './label/sheet-format-page/sheet-format-page';
 import type { TemplateBuilder } from './label/template-builder/template-builder';
 
@@ -8,6 +9,9 @@ const confirmLeave = (page: TemplateBuilder) => page.canLeave();
 
 /** Asks before unsaved changes of an entry form are lost. */
 const confirmLeaveEntry = (page: EntryForm) => page.canLeave();
+
+/** Asks before unsaved changes of an edited table are lost. */
+const confirmLeaveTable = (page: EntryTableEdit) => page.canLeave();
 
 /** Asks before unsaved changes of a sheet format are lost. */
 const confirmLeaveFormat = (page: SheetFormatPage) => page.canLeave();
@@ -42,6 +46,14 @@ export const routes: Routes = [
     path: 'tabelle',
     title: 'Tabelle',
     loadComponent: () => import('./entry/entry-table/entry-table').then((m) => m.EntryTable),
+  },
+  {
+    // ":id" is the type whose entries are edited.
+    path: 'tabelle/:id/bearbeiten',
+    title: 'Tabelle bearbeiten',
+    canDeactivate: [confirmLeaveTable],
+    loadComponent: () =>
+      import('./entry/entry-table/entry-table-edit/entry-table-edit').then((m) => m.EntryTableEdit),
   },
   {
     path: 'schema',

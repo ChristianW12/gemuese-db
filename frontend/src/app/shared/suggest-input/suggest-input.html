@@ -1,12 +1,14 @@
 <div class="relative">
   <input
+    #field
     type="text"
     role="combobox"
     autocomplete="off"
     aria-autocomplete="list"
     [attr.id]="inputId()"
     [attr.aria-label]="ariaLabel()"
-    [attr.aria-expanded]="open() && options().length > 0"
+    [attr.aria-invalid]="invalid() || null"
+    [attr.aria-expanded]="listVisible()"
     [attr.aria-controls]="listId"
     [attr.aria-activedescendant]="
       open() && options()[activeIndex()] ? optionId(activeIndex()) : null
@@ -18,32 +20,66 @@
     (input)="onInput($any($event.target).value)"
     (keydown)="onKeydown($event)"
     (focus)="show()"
+    (click)="onClick()"
     (blur)="close()"
-    class="w-full rounded-md border border-stone-300 bg-white text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
-    [class]="padding()"
+    [class]="
+      cellClass() ??
+      'w-full rounded-md border border-stone-300 bg-white text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700 ' +
+        padding()
+    "
   />
+  @if (cellClass() !== null) {
+    <span
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-sm text-stone-400"
+      >&#9662;</span
+    >
+  }
 
-  @if (open() && options().length > 0) {
+  @if (listVisible()) {
+    @let cell = position();
+    <!-- mousedown + preventDefault keeps the focus, so blur does not interfere. Without
+         tabindex the browser would stop at a scrollable list when Tab is pressed. -->
     <ul
       [id]="listId"
       role="listbox"
-      class="absolute z-20 mt-1 max-h-64 w-full overflow-auto overscroll-contain rounded-md border border-stone-200 bg-white py-1 text-sm shadow-sm"
+      tabindex="-1"
+      (mousedown)="$event.preventDefault()"
+      [style.top.px]="cell?.top"
+      [style.bottom.px]="cell?.bottom"
+      [style.left.px]="cell?.left"
+      [style.right.px]="cell?.right"
+      [style.min-width.px]="cell?.minWidth"
+      [style.max-height.px]="cell?.maxHeight"
+      class="overflow-auto overscroll-contain rounded-md border border-stone-200 bg-white py-1 text-sm"
+      [class]="
+        cell ? 'fixed z-50 max-w-96 shadow-lg' : 'absolute z-20 mt-1 max-h-64 w-full shadow-sm'
+      "
     >
       @for (option of options(); track $index; let i = $index) {
-        <!-- mousedown + preventDefault keeps the focus, so blur does not interfere -->
         <li
           [id]="optionId(i)"
           role="option"
           [attr.aria-selected]="activeIndex() === i"
-          (mousedown)="$event.preventDefault(); choose(option)"
+          (mousedown)="choose(option)"
           (mousemove)="activeIndex.set(i)"
           class="flex cursor-pointer items-baseline justify-between gap-3 px-3 py-1.5"
           [class.bg-stone-100]="activeIndex() === i"
+          [class.font-medium]="cell && option.name === value()"
         >
           <span class="min-w-0 truncate text-stone-900">{{ option.name }}</span>
           @if (option.hint) {
             <span class="min-w-0 truncate text-xs text-stone-500">{{ option.hint }}</span>
           }
+        </li>
+      }
+      @if (newValue(); as name) {
+        <li
+          role="presentation"
+          (mousedown)="close()"
+          class="cursor-pointer truncate px-3 py-1.5 text-green-800"
+        >
+          „{{ name }}“ wird neu angelegt
         </li>
       }
     </ul>

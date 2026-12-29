@@ -64,6 +64,19 @@ type Row struct {
 	Attributes []AttributeValue `json:"attributes"`
 }
 
+// RowInput is a changed row of the table view. It has no type and no images,
+// because the table cannot change them.
+type RowInput struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Number      string `json:"number"`
+	Description string `json:"description"`
+	Available   bool   `json:"available"`
+	// All attributes; missing ones are cleared. Select attributes may send the
+	// name of the option in Value instead of OptionID. New names are created.
+	Values []ValueInput `json:"values"`
+}
+
 // ValueInput is the value of one attribute sent by the form.
 // Select attributes send OptionID, all others send Value. Empty means "not filled".
 type ValueInput struct {

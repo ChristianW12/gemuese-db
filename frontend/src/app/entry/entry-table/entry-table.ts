@@ -29,7 +29,10 @@ function toDisplayRow(row: Row): DisplayRow {
   return { ...row, cells };
 }
 
-/** "Tabelle": all entries of the chosen types, one collapsible table per type. */
+/**
+ * "Tabelle": all entries of the chosen types, one collapsible table per type.
+ * Editing happens on its own page (EntryTableEdit), which shows a single type.
+ */
 @Component({
   selector: 'app-entry-table',
   imports: [RouterLink, AvailabilityIcon],

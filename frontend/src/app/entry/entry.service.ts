@@ -5,11 +5,13 @@ import type {
   Entry,
   Input,
   PlantTypeRef,
+  Row,
+  RowInput,
   Summary,
   ValueInput,
 } from '../../../bindings/gemuese-db/internal/entry';
 
-export type { AttributeValue, Entry, Input, PlantTypeRef, Summary, ValueInput };
+export type { AttributeValue, Entry, Input, PlantTypeRef, Row, RowInput, Summary, ValueInput };
 
 /** Access to the entries. Components use this instead of the generated bindings. */
 @Injectable({ providedIn: 'root' })
@@ -20,6 +22,18 @@ export class EntryService {
     return EntryApi.List().then((list) =>
       (list ?? []).map((s) => ({ ...s, attributes: s.attributes ?? [] })),
     );
+  }
+
+  /** All entries of one type with all their fields, for the table view. */
+  listByType(typeId: number): Promise<Row[]> {
+    return EntryApi.ListByType(typeId).then((list) =>
+      (list ?? []).map((r) => ({ ...r, attributes: r.attributes ?? [] })),
+    );
+  }
+
+  /** Saves changed rows of one type together: either all of them or none. */
+  updateRows(typeId: number, rows: RowInput[]): Promise<void> {
+    return EntryApi.UpdateRows(typeId, rows);
   }
 
   get(id: number): Promise<Entry> {

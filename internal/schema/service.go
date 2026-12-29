@@ -35,7 +35,7 @@ func (s *Service) ListTypes(ctx context.Context) ([]PlantType, error) {
 
 // CreateType adds a new fruit or vegetable type.
 func (s *Service) CreateType(ctx context.Context, name string) (PlantType, error) {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return PlantType{}, err
 	}
@@ -48,7 +48,7 @@ func (s *Service) CreateType(ctx context.Context, name string) (PlantType, error
 
 // RenameType changes the name of a type.
 func (s *Service) RenameType(ctx context.Context, id int64, name string) error {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (s *Service) DeleteType(ctx context.Context, id int64) error {
 // CreateAttribute adds a column to a type. It is appended at the end and is
 // empty for all existing entries of the type.
 func (s *Service) CreateAttribute(ctx context.Context, typeID int64, name string, fieldType FieldType) (Attribute, error) {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return Attribute{}, err
 	}
@@ -116,7 +116,7 @@ func (s *Service) CreateAttribute(ctx context.Context, typeID int64, name string
 // RenameAttribute changes the name of a column. The field type cannot be
 // changed, because existing values might not fit the new type.
 func (s *Service) RenameAttribute(ctx context.Context, id int64, name string) error {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (s *Service) DeleteAttribute(ctx context.Context, id int64) error {
 
 // CreateOption adds a value to a select column, e.g. "festkochend".
 func (s *Service) CreateOption(ctx context.Context, attributeID int64, name string) (Option, error) {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return Option{}, err
 	}
@@ -203,7 +203,7 @@ func (s *Service) CreateOption(ctx context.Context, attributeID int64, name stri
 
 // RenameOption changes the name of a value. All entries using it show the new name.
 func (s *Service) RenameOption(ctx context.Context, id int64, name string) error {
-	name, err := cleanName(name)
+	name, err := CleanName(name)
 	if err != nil {
 		return err
 	}
@@ -237,8 +237,8 @@ func (s *Service) DeleteOption(ctx context.Context, id int64) error {
 	return err
 }
 
-// cleanName trims surrounding spaces and validates the length.
-func cleanName(name string) (string, error) {
+// CleanName trims surrounding spaces and validates the length.
+func CleanName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", errors.New("Der Name darf nicht leer sein")

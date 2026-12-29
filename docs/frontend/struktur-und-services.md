@@ -6,7 +6,7 @@ Dieses Dokument beschreibt den technischen Aufbau des Angular-Frontends, das Rou
 
 - **Framework:** Angular 22 mit Standalone Components (`@Component` ohne `NgModule`) und reaktiven **Signals** (`signal`, `computed`, `effect`, `input`, `output`, `model`).
 - **Styling:** Tailwind CSS 4. Ruhige `stone`-Grautöne für Flächen, Rahmen und Text; `green-700` ausschließlich für Primäraktionen und aktive Zustände; `red-700` für destruktive Bestätigungen und Fehlermeldungen.
-- **Backend-Zugriff:** Ausschließlich über fünf Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `LabelService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
+- **Backend-Zugriff:** Ausschließlich über sechs Angular-Services (`EntryService`, `SchemaService`, `ImageService`, `ImportService`, `LabelService`, `UpdateService`), die die von Wails generierten Bindings unter `frontend/bindings/` kapseln.
 
 ## Ordnerstruktur
 
@@ -26,6 +26,11 @@ frontend/
     │   │   ├── entry-filter.ts       # Reine Filterfunktionen (Art → Eigenschaften, ODER/UND-Abgleich)
     │   │   ├── active-filter-chips/  # Komponente: aktive Filter als Chips, bei Überlauf schwebendes Fenster
     │   │   └── entry-filter-sidebar/ # Komponente: Filter-Seitenleiste mit beliebigen Abschnitten
+    │   ├── entry-table/              # Seite „Tabelle“ (eine einklappbare Tabelle je Art)
+    │   │   ├── entry-table-state.ts  # Angezeigte und eingeklappte Arten (bleibt bis zum Schließen der App)
+    │   │   └── entry-table-edit/     # Seite „Tabelle bearbeiten“ (alle Einträge einer Art)
+    │   │       ├── edit-row.ts       # Zustand einer Zeile: Eingaben, geändert, gültig
+    │   │       └── edit-row-cells.ts # Komponente: Eingabefelder einer Zeile
     │   ├── entry-detail/             # Seite „Detailansicht“
     │   └── entry-form/               # Seite „Neuer Eintrag“ & „Eintrag bearbeiten“
     │       └── attribute-values.ts   # Umrechnung Formularfelder ↔ Attributwerte
@@ -46,6 +51,10 @@ frontend/
     │   ├── template-builder/         # Seite „Neue Vorlage“ & „Vorlage bearbeiten“
     │   ├── sheet-format-page/        # Seite „Bogenformate“
     │   └── label-print/              # Seite „Etiketten drucken“
+    ├── import/
+    │   ├── import.service.ts         # Angular-Service: Vorlage speichern, Datei wählen, importieren
+    │   ├── import-mapping.ts         # Reine Funktionen: Bedeutung der Spalten ab der fünften
+    │   └── import-page/              # Seite „Import“
     ├── update/
     │   └── update.service.ts         # Angular-Service: Update prüfen und installieren
     ├── image/
@@ -63,7 +72,7 @@ frontend/
         ├── step-slider/              # Slider mit festen Stufen (runde Schiene, Punkte an den Stufen)
         ├── toast/                    # App-weite Speicher-/Änderungsmeldungen unten rechts
         ├── month-picker/             # Zwölf Kästchen zur Auswahl von Monaten
-        ├── suggest-input/            # Freies Textfeld mit Vorschlägen (Fuzzy-Suche)
+        ├── suggest-input/            # Freies Textfeld mit Vorschlägen (Fuzzy-Suche), auch als Tabellenzelle
         ├── focus.ts                  # Fokus behalten beim Sortieren und beim Speichern per Ctrl+S
         ├── fuzzy.ts / fuzzy.spec.ts  # Eigene Fuzzy-Suche
         ├── format.ts                 # Datums-, Zahlen- und Textformatierung
@@ -85,7 +94,10 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/eintraege/neu` | `EntryForm` | Neuer Eintrag |
 | `#/eintraege/:id` | `EntryDetail` | Eintrag |
 | `#/eintraege/:id/bearbeiten` | `EntryForm` | Eintrag bearbeiten |
+| `#/tabelle` | `EntryTable` | Tabelle |
+| `#/tabelle/:id/bearbeiten` | `EntryTableEdit` (`:id` ist die Art) | Tabelle bearbeiten |
 | `#/schema` | `SchemaPage` (optional `?art=<id>` öffnet eine bestimmte Art) | Arten & Schema |
+| `#/import` | `ImportPage` | Import |
 | `#/etiketten` | `TemplateList` | Etiketten |
 | `#/etiketten/formate` | `SheetFormatPage` | Bogenformate |
 | `#/etiketten/drucken` | `LabelPrint` (optional `?eintrag=<id>[,<id>…]&vorlage=<id>&anzahl=<n>&start=<n>`) | Etiketten drucken |
@@ -94,7 +106,7 @@ Alle Seitenkomponenten werden über `loadComponent` erst bei Bedarf (lazy) gelad
 | `#/verwalten` | Weiterleitung auf `schema` (frühere Seite „Einträge verwalten“) | – |
 | `**` (Unbekannt) | Weiterleitung auf `eintraege` | – |
 
-Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird. Dasselbe gilt für die festen Pfade vor `etiketten/:id`. Das Eintragsformular (`eintraege/neu`, `eintraege/:id/bearbeiten`), `etiketten/formate` und die beiden Builder-Routen haben einen `canDeactivate`-Guard, der bei ungespeicherten Änderungen nachfragt.
+Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eintrags-ID interpretiert wird. Dasselbe gilt für die festen Pfade vor `etiketten/:id`. Das Eintragsformular (`eintraege/neu`, `eintraege/:id/bearbeiten`), `tabelle/:id/bearbeiten`, `etiketten/formate` und die beiden Builder-Routen haben einen `canDeactivate`-Guard, der bei ungespeicherten Änderungen nachfragt.
 
 ---
 
@@ -103,6 +115,8 @@ Wichtig: `eintraege/neu` steht vor `eintraege/:id`, damit `"neu"` nicht als Eint
 ### 1. `EntryService` (`entry/entry.service.ts`)
 Verbindet die UI mit `gemuese-db/internal/entry.Service`:
 - `list()` → `EntryApi.List()`: Liefert `Summary[]` mit Art und ausgefüllten Attributwerten (wandelt `null` aus Go in `[]` um).
+- `listByType(typeId)` → `EntryApi.ListByType(typeId)`: Liefert alle Einträge einer Art mit allen Feldern für die Tabelle.
+- `updateRows(typeId, rows)` → `EntryApi.UpdateRows(typeId, rows)`: Speichert geänderte Tabellenzeilen gemeinsam, alle oder keine.
 - `get(id)` → `EntryApi.Get(id)`: Liefert einen `Entry` mit allen Spalten der Art (normalisiert `attributes` und `images` auf `[]`).
 - `create(input)` → `EntryApi.Create(input)`: Legt einen neuen Eintrag samt Attributwerten und Bildzuordnung an.
 - `update(id, input)` → `EntryApi.Update(id, input)`: Aktualisiert Eintrag, Art, Attributwerte, Bildzuordnung und Cover.

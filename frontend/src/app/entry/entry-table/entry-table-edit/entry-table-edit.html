@@ -1,0 +1,163 @@
+<!-- Fixed top toolbar -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+  <div class="flex items-center gap-3">
+    <a
+      routerLink="/tabelle"
+      class="shrink-0 rounded-md px-2 py-1 text-sm text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+      >&larr; Tabelle</a
+    >
+    <span class="h-4 w-px shrink-0 bg-stone-200"></span>
+    <h1 class="flex min-w-0 items-baseline gap-3 text-lg font-semibold text-stone-900">
+      <span class="truncate">{{ type()?.name ?? 'Art' }} bearbeiten</span>
+      @if (rows().length) {
+        <span class="text-sm font-normal text-stone-500 tabular-nums">{{ rows().length }}</span>
+      }
+    </h1>
+    <span class="ml-auto text-xs text-stone-500">
+      Die Art lässt sich nur im einzelnen Eintrag ändern.
+    </span>
+  </div>
+</div>
+
+<div class="flex min-h-0 flex-1 flex-col p-4">
+  @if (error()) {
+    <p
+      role="alert"
+      class="mb-3 shrink-0 select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800"
+    >
+      {{ error() }}
+    </p>
+  }
+
+  @if (loading()) {
+    @if (showLoading()) {
+      <p class="p-2 text-sm text-stone-500">Wird geladen ...</p>
+    }
+  } @else if (rows().length) {
+    <div
+      class="min-h-0 overflow-auto overscroll-contain rounded-lg border border-stone-200 bg-white"
+    >
+      <table class="w-full border-separate border-spacing-0 text-left text-sm">
+        <thead class="whitespace-nowrap text-xs text-stone-500">
+          <tr>
+            <th
+              scope="col"
+              class="sticky left-0 top-0 z-30 border-b border-r border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+            >
+              Name
+            </th>
+            <th
+              scope="col"
+              class="sticky top-0 z-20 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+            >
+              Nummer
+            </th>
+            @for (a of attributes(); track a.id) {
+              <th
+                scope="col"
+                class="sticky top-0 z-20 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+              >
+                {{ a.name }}
+              </th>
+            }
+            @for (label of ['Verfügbar', 'Beschreibung']; track label) {
+              <th
+                scope="col"
+                class="sticky top-0 z-20 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+              >
+                {{ label }}
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr
+              app-edit-row
+              [row]="row"
+              [attributes]="attributes()"
+              [suggestionsFor]="suggestionsFor"
+              (editMonths)="openMonths(row, $event)"
+            ></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (type()) {
+    <p class="p-2 text-sm text-stone-500">Noch keine Einträge dieser Art.</p>
+  }
+</div>
+
+<!-- Fixed bottom action bar -->
+<div class="shrink-0 border-t border-stone-200 bg-white px-6 py-3">
+  <div class="flex items-center justify-end gap-2">
+    <p aria-live="polite" class="mr-auto text-sm text-stone-600">
+      @if (changedRows().length; as count) {
+        {{ count === 1 ? '1 Eintrag' : count + ' Einträge' }} geändert
+      }
+      @if (invalidCount()) {
+        <span class="ml-2 text-red-700">Bitte die rot markierten Felder korrigieren.</span>
+      }
+    </p>
+    <a routerLink="/tabelle" class="rounded-md px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">
+      Abbrechen
+    </a>
+    <button
+      type="button"
+      (click)="save()"
+      [disabled]="!canSave()"
+      class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
+    >
+      {{ saving() ? 'Wird gespeichert ...' : 'Speichern' }}
+    </button>
+  </div>
+</div>
+
+<!-- One dialog for all month cells, so not every row needs its own picker -->
+<dialog
+  #monthsDialog
+  aria-label="Monate auswählen"
+  (close)="monthsCell.set(null)"
+  class="m-auto w-full max-w-sm rounded-lg border border-stone-200 bg-white p-6 text-stone-900 shadow-lg backdrop:bg-stone-900/30"
+>
+  @if (monthsCell(); as cell) {
+    <p class="mb-3 truncate text-base font-semibold">{{ cell.row.draft.name }}</p>
+    <app-month-picker
+      [label]="cell.attribute.name"
+      [value]="cell.row.draft.text[cell.attribute.id] ?? ''"
+      (valueChange)="cell.row.setText(cell.attribute.id, $event)"
+    />
+    @if (usedMonths().length) {
+      <p class="mb-1 mt-4 text-sm font-medium text-stone-700">Schon verwendet</p>
+      <div class="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto overscroll-contain">
+        @for (months of usedMonths(); track months.name) {
+          <button
+            type="button"
+            (click)="cell.row.setText(cell.attribute.id, months.name)"
+            class="rounded-md border border-stone-300 px-2 py-1 text-sm text-stone-700 hover:bg-stone-100"
+          >
+            {{ formatMonths(months.name) }}
+          </button>
+        }
+      </div>
+    }
+  }
+  <div class="mt-6 flex justify-end">
+    <button
+      type="button"
+      (click)="monthsDialog.close()"
+      class="rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+    >
+      Fertig
+    </button>
+  </div>
+</dialog>
+
+<app-confirm-dialog
+  #leaveDialog
+  title="Änderungen verwerfen?"
+  message="Die Tabelle hat Änderungen, die noch nicht gespeichert sind."
+  confirmLabel="Verwerfen"
+  (confirmed)="leave(true)"
+  (closed)="leave(false)"
+/>

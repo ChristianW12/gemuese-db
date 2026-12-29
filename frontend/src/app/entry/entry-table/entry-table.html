@@ -1,0 +1,243 @@
+<!-- Fixed page toolbar with the panel to choose the types -->
+<div class="shrink-0 border-b border-stone-200 bg-white px-6 py-3">
+  <div class="flex items-center justify-between gap-4">
+    <h1 class="text-xl font-semibold text-stone-900">Tabelle</h1>
+
+    @if (types().length) {
+      <div #picker class="relative">
+        <button
+          type="button"
+          (click)="togglePicker()"
+          [attr.aria-expanded]="pickerOpen()"
+          aria-haspopup="dialog"
+          class="rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-1"
+        >
+          Arten auswählen
+        </button>
+
+        @if (pickerOpen()) {
+          <div
+            role="dialog"
+            aria-label="Arten auswählen"
+            class="absolute right-0 top-full z-40 mt-2 w-72 rounded-lg border border-stone-200 bg-white p-2 shadow-lg"
+          >
+            <input
+              type="search"
+              aria-label="Arten durchsuchen"
+              placeholder="Art suchen"
+              [value]="pickerQuery()"
+              (input)="pickerQuery.set($any($event.target).value)"
+              class="w-full rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm placeholder:text-stone-400 focus:border-green-700 focus:outline-none focus:ring-1 focus:ring-green-700"
+            />
+            <ul class="mt-2 max-h-80 overflow-y-auto overscroll-contain">
+              @for (t of pickerTypes(); track t.id) {
+                <li>
+                  <label
+                    class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+                  >
+                    <input
+                      type="checkbox"
+                      [checked]="shown().has(t.id)"
+                      (change)="toggleType(t.id)"
+                      class="h-4 w-4 shrink-0 accent-green-700"
+                    />
+                    <span class="min-w-0 flex-1 truncate">{{ t.name }}</span>
+                    <span class="shrink-0 text-xs text-stone-500 tabular-nums">{{
+                      t.entryCount
+                    }}</span>
+                  </label>
+                </li>
+              } @empty {
+                <li class="px-2 py-1.5 text-sm text-stone-400">Keine Treffer</li>
+              }
+            </ul>
+            <div class="mt-2 flex justify-between border-t border-stone-100 pt-2 text-sm">
+              <button
+                type="button"
+                (click)="showAll()"
+                class="rounded-md px-2 py-1 text-stone-700 hover:bg-stone-100"
+              >
+                Alle anzeigen
+              </button>
+              <button
+                type="button"
+                (click)="hideAll()"
+                [disabled]="!shown().size"
+                class="rounded-md px-2 py-1 text-stone-700 hover:bg-stone-100 disabled:text-stone-400 disabled:hover:bg-transparent"
+              >
+                Alle ausblenden
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+<div
+  class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable]"
+>
+  @if (error()) {
+    <p role="alert" class="select-text rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+      {{ error() }}
+    </p>
+  }
+
+  @if (loading()) {
+    @if (showLoading()) {
+      <p class="p-2 text-sm text-stone-500">Wird geladen ...</p>
+    }
+  } @else if (!tables().length && !error()) {
+    <div class="rounded-lg border border-dashed border-stone-300 px-6 py-12 text-center">
+      <p class="text-sm text-stone-600">
+        @if (types().length) {
+          Noch keine Art ausgewählt. Über „Arten auswählen“ oben rechts blendest du eine oder
+          mehrere Tabellen ein.
+        } @else {
+          Noch keine Arten vorhanden.
+        }
+      </p>
+    </div>
+  } @else {
+    @for (table of tables(); track table.type.id) {
+      @let type = table.type;
+      <section class="overflow-hidden rounded-lg border border-stone-200 bg-white">
+        <div class="flex items-center justify-between gap-4 px-3 py-2">
+          <h2 class="min-w-0">
+            <button
+              type="button"
+              (click)="toggleCollapsed(type.id)"
+              [attr.aria-expanded]="!table.collapsed"
+              class="flex max-w-full items-center gap-2 rounded-md px-2 py-1 text-base font-semibold text-stone-900 hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-4 w-4 shrink-0 text-stone-500 transition-transform"
+                [class.rotate-90]="!table.collapsed"
+              >
+                <path d="M7.5 5l5 5-5 5" />
+              </svg>
+              <span class="truncate">{{ type.name }}</span>
+              @if (table.rows; as rows) {
+                <span class="text-sm font-normal text-stone-500 tabular-nums">{{
+                  rows.length
+                }}</span>
+              }
+            </button>
+          </h2>
+          <div class="flex shrink-0 items-center gap-2 text-sm">
+            @if (table.rows?.length) {
+              <a
+                [routerLink]="['/tabelle', type.id, 'bearbeiten']"
+                [attr.aria-label]="type.name + ' bearbeiten'"
+                class="rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+                >Bearbeiten</a
+              >
+            }
+            <button
+              type="button"
+              (click)="toggleType(type.id)"
+              [attr.aria-label]="type.name + ' ausblenden'"
+              title="Ausblenden"
+              class="rounded-md px-2 py-1 text-lg leading-none text-stone-400 hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700"
+            >
+              &times;
+            </button>
+          </div>
+        </div>
+
+        @if (!table.collapsed && table.rows; as rows) {
+          @if (rows.length) {
+            <!-- Own scroll area, so header and first column stay visible in long tables -->
+            <div class="max-h-[70vh] overflow-auto border-t border-stone-200">
+              <table
+                class="w-full select-text border-separate border-spacing-0 whitespace-nowrap text-left text-sm"
+              >
+                <thead class="text-xs text-stone-500">
+                  <tr>
+                    <th
+                      scope="col"
+                      class="sticky left-0 top-0 z-20 border-b border-r border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+                    >
+                      Name
+                    </th>
+                    <th
+                      scope="col"
+                      class="sticky top-0 z-10 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+                    >
+                      Nummer
+                    </th>
+                    @for (a of type.attributes; track a.id) {
+                      <th
+                        scope="col"
+                        class="sticky top-0 z-10 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+                      >
+                        {{ a.name }}
+                      </th>
+                    }
+                    @for (label of ['Verfügbar', 'Beschreibung']; track label) {
+                      <th
+                        scope="col"
+                        class="sticky top-0 z-10 border-b border-stone-200 bg-stone-50 px-3 py-2 font-medium"
+                      >
+                        {{ label }}
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody class="text-stone-700">
+                  @for (row of rows; track row.id) {
+                    <tr class="group">
+                      <th
+                        scope="row"
+                        class="sticky left-0 max-w-64 truncate border-b border-r border-stone-100 bg-white px-3 py-1.5 font-medium group-hover:bg-stone-50"
+                      >
+                        <a
+                          [routerLink]="['/eintraege', row.id]"
+                          [title]="row.name"
+                          class="text-stone-900 hover:text-green-800 hover:underline"
+                          >{{ row.name }}</a
+                        >
+                      </th>
+                      <td class="border-b border-stone-100 px-3 py-1.5 group-hover:bg-stone-50">
+                        {{ row.number || '–' }}
+                      </td>
+                      @for (a of type.attributes; track a.id) {
+                        <td
+                          [title]="row.cells[a.id] ?? ''"
+                          class="max-w-64 truncate border-b border-stone-100 px-3 py-1.5 group-hover:bg-stone-50"
+                        >
+                          {{ row.cells[a.id] ?? '–' }}
+                        </td>
+                      }
+                      <td class="border-b border-stone-100 px-3 py-1.5 group-hover:bg-stone-50">
+                        <app-availability-icon [available]="row.available" class="align-middle" />
+                      </td>
+                      <td
+                        [title]="row.description"
+                        class="max-w-96 truncate border-b border-stone-100 px-3 py-1.5 group-hover:bg-stone-50"
+                      >
+                        {{ row.description || '–' }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="border-t border-stone-200 px-5 py-4 text-sm text-stone-500">
+              Noch keine Einträge dieser Art.
+            </p>
+          }
+        }
+      </section>
+    }
+  }
+</div>

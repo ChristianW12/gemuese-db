@@ -14,7 +14,7 @@ Die Anwendung nutzt eine feste Fenster-Shell (`h-screen overflow-hidden flex fle
 
 Im Dokument selbst ist kein Scrollen aktiv (`html, body { overflow: hidden; overscroll-behavior: none }`). Textmarkierung ist auf UI-Chrom deaktiviert (`select-none`) und in Eingabefeldern sowie Inhaltsbereichen der Detailansicht/Fehlermeldungen aktiviert. `desktop-behavior.ts` unterdrückt typische Browser-Aktionen (`F5`, `Ctrl+R`, `Ctrl+F`, `Ctrl+P`, `Ctrl+S`, Zoom, `Ctrl+Mausrad`, Mittelklick-Autoscroll, `Ctrl/Shift+Klick` auf Links, Drag-Ghost auf `<a>`/`<img>` und Mausrad-Änderungen bei fokussierten `type="number"`-Feldern).
 
-Tastaturkürzel: `Ctrl+N` öffnet „Neuer Eintrag“, `Ctrl+F`/`Ctrl+K` fokussiert die Suche auf „Alle Einträge“ und „Etiketten drucken“, `Escape` leert/verlässt die Suche, `Ctrl+S` speichert in Formularen (Eintrag, Bogenformat, Vorlage) samt der gerade getippten Eingabe (`leaveField`), `Ctrl+P` druckt auf der Druckseite, ebenfalls samt der gerade getippten Eingabe, und `←`/`→` blättert Bilder in der Detailansicht.
+Tastaturkürzel: `Ctrl+N` öffnet „Neuer Eintrag“, `Ctrl+F`/`Ctrl+K` fokussiert die Suche auf „Alle Einträge“ und „Etiketten drucken“, `Escape` leert/verlässt die Suche, `Ctrl+S` speichert in Formularen (Eintrag, Tabelle, Bogenformat, Vorlage) samt der gerade getippten Eingabe (`leaveField`), `Ctrl+P` druckt auf der Druckseite, ebenfalls samt der gerade getippten Eingabe, und `←`/`→` blättert Bilder in der Detailansicht.
 
 In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts der optionale Update-Bereich sowie **Neuer Eintrag**. Unten rechts blendet `<app-toast-container />` (über `ToastService`) nach dem Speichern, Anlegen, Umbenennen oder Löschen kurze Rückmeldungen ein, die auch einen Seitenwechsel überleben. „Speichern“-Buttons in Formularen bleiben ausgegraut, bis tatsächlich Änderungen vorliegen.
 
@@ -23,7 +23,9 @@ In der Kopfleiste stehen links **Gemüse-DB** und die Hauptnavigation, rechts de
 | **Gemüse-DB** (links) | Link (`routerLink="/eintraege"`) | Springt jederzeit zurück zur Startseite mit allen Einträgen. |
 | **Update herunterladen** | Button (links vor den Nav-Links) | Erscheint nur, wenn beim Start ein neueres Release gefunden wurde (`UpdateService.info().available`). Der Tooltip nennt die neue und die aktuelle Version. Ein Klick ruft `UpdateService.install()` auf: Der Button zeigt „Wird heruntergeladen ...“, danach „Update installiert. Es ist beim nächsten Start der App aktiv.“ Die laufende App wird nicht neu gestartet. Bei einem Fehler steht die Meldung (z. B. falsche Prüfsumme) rot daneben und der Button bleibt für einen neuen Versuch. Ohne Internet oder bei lokalen `dev`-Builds erscheint nichts. |
 | **Alle Einträge** | Nav-Link (`routerLink="/eintraege"`) | Öffnet die Kartenübersicht. Durch `[routerLinkActiveOptions]="{ exact: true }"` ist der Link nur auf `#/eintraege` grün hinterlegt, nicht auf Unterseiten wie `#/eintraege/neu`. |
+| **Tabelle** | Nav-Link (`routerLink="/tabelle"`) | Öffnet die Tabellenansicht; auch beim Bearbeiten grün hervorgehoben. |
 | **Arten & Schema** | Nav-Link (`routerLink="/schema"`) | Öffnet den Generator für Arten und Spalten; aktiv grün hervorgehoben. Alte Links auf `#/verwalten` leiten hierher weiter. |
+| **Import** | Nav-Link (`routerLink="/import"`) | Öffnet den Import: Vorlage speichern (auf Wunsch mit den Eigenschaften einer vorhandenen Art), Datei wählen, Spalten prüfen, Vorschau, importieren. Dateiaufbau und Regeln: [backend/fachpakete.md](../backend/fachpakete.md). |
 | **Etiketten** | Nav-Link (`routerLink="/etiketten"`) | Öffnet die Etikettenvorlagen; auch auf den Unterseiten grün hervorgehoben. |
 | **Neuer Eintrag** | Primär-Button (`routerLink="/eintraege/neu"`) | Öffnet direkt das leere Eintragsformular. |
 
@@ -230,7 +232,44 @@ Links die Formate, in der Mitte das Formular (Etikettgröße, vier Seitenränder
 
 ---
 
-## 7. Gemeinsame UI-Komponenten
+## 7. Tabelle
+
+### Seite „Tabelle“ (`EntryTable`, `#/tabelle`)
+
+- **Dateien:** `entry/entry-table/entry-table.ts`, `entry-table.html`, `entry-table-state.ts`
+- **Verbundene Services:** `EntryTableState`, `EntryService` (`listByType`), `SchemaService`
+
+Zeigt alle Einträge der gewählten Arten, eine Tabelle je Art in alphabetischer Reihenfolge. `EntryTableState` merkt sich die angezeigten und eingeklappten Arten bis zum Schließen der App, also auch über das Bearbeiten und das Öffnen eines Eintrags hinweg. Die Einträge werden bei jedem Öffnen der Seite neu geladen. Jede Tabelle scrollt für sich (höchstens 70 % der Fensterhöhe), Kopfzeile und Namensspalte bleiben dabei stehen.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Arten auswählen** | Öffnet ein Fenster mit Fuzzy-Suche und einem Häkchen je Art, dazu „Alle anzeigen“ und „Alle ausblenden“. Die Tabellen erscheinen sofort. |
+| **Überschrift der Tabelle** | Klappt die Tabelle ein oder aus. |
+| **Bearbeiten** | Öffnet `#/tabelle/:id/bearbeiten` für diese Art. Fehlt bei Arten ohne Einträge. |
+| **×** | Blendet die Tabelle aus. |
+| **Name in der Zeile** | Öffnet die Detailansicht des Eintrags. |
+
+### Seite „Tabelle bearbeiten“ (`EntryTableEdit`, `#/tabelle/:id/bearbeiten`)
+
+- **Dateien:** `entry/entry-table/entry-table-edit/` (`EditRow` hält den Zustand einer Zeile, `EditRowCells` zeigt ihre Felder)
+- **Verbundene Services:** `EntryService` (`listByType`, `updateRows`), `SchemaService`, `ToastService`
+
+Zeigt nur die Tabelle dieser einen Art, mit einem Eingabefeld je Zelle. Art und Bilder lassen sich hier nicht ändern, dafür gibt es das Formular des Eintrags.
+
+| Element | Aktion & Logik |
+|---|---|
+| **Zellen** | Geänderte Zeilen sind grün hinterlegt. Leere Namen und ungültige Zahlen werden rot markiert und sperren das Speichern. |
+| **Auswahl, Text, Zahl** | Freies Eingabefeld (`SuggestInput` mit `cellClass`), dessen Liste alle vorhandenen Werte der Spalte zeigt: Auswahlwerte, Werte gleichnamiger Spalten anderer Arten und Eingaben anderer Zeilen, auch ungespeicherte. Tippen filtert die Liste. Die Werte werden erst beim Betreten der Zelle gesammelt (`suggestionsFor`), damit auch große Tabellen schnell bleiben. |
+| **Neuer Auswahlwert** | Ein unbekannter Text wird als „wird neu angelegt“ angekündigt und erst beim Speichern vom Backend angelegt. Groß-/Kleinschreibung zählt nicht als neuer Wert. |
+| **Datum** | Datumsfeld des Browsers, das die vorhandenen Daten der Spalte über eine `datalist` anbietet. |
+| **Monate** | Ein Klick öffnet den `MonthPicker` in einem Dialog, den sich alle Zeilen teilen. Darunter stehen die schon verwendeten Zeiträume zum Übernehmen. |
+| **Beschreibung** | Zeigt die erste Zeile und wächst beim Bearbeiten. |
+| **Speichern** (auch `Ctrl+S`) | Speichert nur die geänderten Zeilen, alle zusammen oder keine, und kehrt zu den vorher angezeigten Tabellen zurück. |
+| **Verlassen mit Änderungen** | `canLeave()` öffnet die Rückfrage „Änderungen verwerfen?“. |
+
+---
+
+## 8. Gemeinsame UI-Komponenten
 
 ### `ImageDropZone` (`image/image-drop-zone/image-drop-zone.ts`)
 - **Verbundene Services:** `ImageService` (`onFilesDropped`, `pickFiles`)

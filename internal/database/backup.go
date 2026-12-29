@@ -47,6 +47,22 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, dir string, version 
 	return dest, nil
 }
 
+// BackupNow writes an automatic backup with the given label (e.g. "import")
+// next to the database file at dbPath and prunes old backups. It returns the
+// path of the written backup.
+func BackupNow(ctx context.Context, db *sql.DB, dbPath, label string) (string, error) {
+	dir := filepath.Join(filepath.Dir(dbPath), BackupDirName)
+	name := fmt.Sprintf("%s%s-%s", backupPrefix, label, time.Now().Format("20060102-150405"))
+	dest := filepath.Join(dir, name)
+	if err := Backup(ctx, db, dest); err != nil {
+		return "", err
+	}
+	if err := pruneBackups(dir); err != nil {
+		log.Printf("prune old backups: %v", err)
+	}
+	return dest, nil
+}
+
 // pruneBackups deletes the oldest automatic backups beyond keepBackups.
 func pruneBackups(dir string) error {
 	entries, err := os.ReadDir(dir)
